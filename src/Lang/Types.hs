@@ -50,7 +50,7 @@ buildTypes inScope defs = do
 -- Infer the type of an entire program, given the typing context of anything
 -- it imports
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram = typeCheckProgram' []
+typeCheckProgram imported = typeCheckProgram' [] (imported ++ builtInFunctions)
   where
     -- Type check a program
     --   * First argument is a stack of optional return types for function blocks

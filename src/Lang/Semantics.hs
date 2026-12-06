@@ -5,6 +5,7 @@ module Lang.Semantics where
 
 import Lang.Syntax
 import Lang.Options
+import Data.Array
 import Lang.PrettyPrint
 import Lang.Primitives (dataConstructors)
 import qualified Data.Map.Lazy as Map
@@ -19,12 +20,14 @@ import qualified Data.Map.Lazy as Map
 data Value =
     VClosure   { closureParams :: [Identifier], closureBody :: [Def 'Desugared], closureEnv :: Env }
   | VPrimitive { primitiveName :: String, primitiveFunc :: [Value] -> Either String Value }
+  | VArray     { arrayData :: Array Integer Float}
   | ValExpr Expr
 
 instance PrettyPrint Value where
   pprint (ValExpr e) = pprint e
   pprint (VPrimitive name _) = "<primitive:" ++ name ++ ">"
   pprint (VClosure params _ _) = "<function/" ++ show (length params) ++ ">"
+  pprint (VArray arr) = "<array:" ++ show (elems arr) ++ ">"
 
 -- | Project a normal-form expression out of a value
 -- (closures have no expression form)
@@ -32,6 +35,7 @@ valueToExpr :: Value -> Either String Expr
 valueToExpr (ValExpr e) = Right e
 valueToExpr VClosure{}  = Left "Cannot use a function value here"
 valueToExpr VPrimitive{} = Left "Cannot use a primitive value here"
+valueToExpr VArray{} = Left "Cannot use an array here"
 
 -- Environment
 data Env = Env
@@ -46,7 +50,16 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
               , ("tan", VPrimitive "tan" (floatFunc1 "tan" tan))
               , ("atan2", VPrimitive "atan2" atan2Func)
               , ("to_SI", VPrimitive "to_SI" idFunc)
-              , ("from_SI", VPrimitive "from_SI" idFunc)]
+              , ("from_SI", VPrimitive "from_SI" idFunc)
+              
+              -- array primitives
+              , ("ones", VPrimitive "ones" (filled 1))
+              , ("zeros", VPrimitive "zeros" (filled 0))
+              , ("range", VPrimitive "range" rangeFunc)
+              , ("len", VPrimitive "len" lenFunc)
+              , ("max", VPrimitive "max" (foldArray "max" maximum))
+              , ("min", VPrimitive "min" (foldArray "min" minimum))
+              ]
   where
     floatFunc1 _ f [ValExpr (NumFloat n)] = Right $ ValExpr $ NumFloat $ f n
     floatFunc1 name _ _ = Left $ "cosi bug: " <> name <> " expects a single float argument"
@@ -58,7 +71,43 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
     idFunc _   = Left "cosi bug: identity(conversion) expects a single argument"
 
     sqrtFunc [ValExpr (NumFloat n)] = Right $ ValExpr $ NumFloat $ sqrt n
-    sqrtFunc _ = Left "cosi bug: sqrt expects a single float argument" 
+    sqrtFunc _ = Left "cosi bug: sqrt expects a single float argument"
+
+    -- Array functions
+    -- ones(n)/zeros(n): an array of n copies of x
+    filled x [ValExpr (NumInteger n)]
+      | n >= 0 = Right $ mkArray (replicate (fromInteger n) x)
+      | otherwise = Left "Array size must not be negative"
+    filled _ _ = Left "ones/zeros expects a single integer argument"
+
+    rangeFunc [ValExpr (NumInteger start), ValExpr (NumInteger stop), ValExpr (NumInteger step)]
+      | step > 0 = Right $ mkArray $ map fromInteger $ takeWhile (< stop) [start, start + step ..]
+      | step < 0 = Right $ mkArray $ map fromInteger $ takeWhile (> stop) [start, start + step ..]
+      | otherwise = Left "Step must not be zero"
+    rangeFunc _ = Left "range expects three integer arguments"
+
+    lenFunc [VArray arr] = Right $ ValExpr $ NumInteger $ toInteger $ length arr
+    lenFunc _ = Left "len expects an array argument"
+
+    foldArray name f [VArray arr]
+      | null arr = Left $ name ++ " expects a non-empty array argument"
+      | otherwise = Right $ ValExpr $ NumFloat $ f (elems arr)
+    foldArray name _ _ = Left $ name ++ " expects an array argument"
+
+    -- A way to combine both the min and the max functionality in one function in the future? For now, keep them separate
+    -- maxFunc [VArray arr]
+    --   | null arr = Left "max expects a non-empty array argument"
+    --   | otherwise = Right $ ValExpr $ NumFloat $ maximum (elems arr)
+    -- maxFunc _ = Left "max expects an array argument"
+
+    -- minFunc [VArray arr]
+    --   | null arr = Left "min expects a non-empty array argument"
+    --   | otherwise = Right $ ValExpr $ NumFloat $ minimum (elems arr)
+    -- minFunc _ = Left "min expects an array argument"
+
+-- | Make an array value from a list, indexed at 0
+mkArray :: [Float] -> Value
+mkArray xs = VArray $ listArray (0, fromIntegral (length xs) - 1) xs
 
 -- Empty env (at top of lexical scope)
 emptyEnv :: Env
