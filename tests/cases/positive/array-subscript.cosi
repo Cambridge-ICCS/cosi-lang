@@ -1,0 +1,14 @@
+"""
+Array subscripting with `xs[i]`: literal indices, variable indices,
+computed indices, and subscripts used inside arithmetic.
+"""
+xs = range(0, 10, 2)
+i = 3
+
+first = xs[0]
+by_var = xs[i]
+last = xs[len(xs) - 1]
+computed = xs[i - 2]
+total = xs[1] + xs[2]
+
+it = ((((first, by_var), last), computed), total)

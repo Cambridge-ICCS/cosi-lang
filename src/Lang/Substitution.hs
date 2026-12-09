@@ -24,8 +24,8 @@ substituteExpr (Var y) (x, e')
 substituteExpr (App e1 es) s =
   App (substituteExpr e1 s) (map (`substituteExpr` s) es)
 
-substituteExpr (TyIndex e tys) s =
-  TyIndex (substituteExpr e s) tys
+substituteExpr (Index e es) s =
+  Index (substituteExpr e s) (map (`substituteExpr` s) es) -- Need to map because the indices can be expressions themselves
 
 substituteExpr (Abs [] e) s = Abs [] (substituteExpr e s)
 substituteExpr (Abs ((x, mt):params) e) s =

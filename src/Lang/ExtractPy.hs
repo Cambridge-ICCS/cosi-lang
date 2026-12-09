@@ -103,7 +103,7 @@ pyExpr (App e1 es)            = bracketPy e1 ++ "(" ++ intercalate ", " (map pyE
 pyExpr (Var var)              = var
 -- Type indexing/application, signatures, casts and lifts are all
 -- run-time identities: erase them and keep the underlying term.
-pyExpr (TyIndex e _)          = pyExpr e
+pyExpr (Index e _)            = pyExpr e
 pyExpr (Sig e _)              = pyExpr e
 pyExpr (Cast e)               = pyExpr e
 -- let becomes an immediately-applied lambda

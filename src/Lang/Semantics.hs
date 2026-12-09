@@ -94,17 +94,6 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
       | otherwise = Right $ ValExpr $ NumFloat $ f (elems arr)
     foldArray name _ _ = Left $ name ++ " expects an array argument"
 
-    -- A way to combine both the min and the max functionality in one function in the future? For now, keep them separate
-    -- maxFunc [VArray arr]
-    --   | null arr = Left "max expects a non-empty array argument"
-    --   | otherwise = Right $ ValExpr $ NumFloat $ maximum (elems arr)
-    -- maxFunc _ = Left "max expects an array argument"
-
-    -- minFunc [VArray arr]
-    --   | null arr = Left "min expects a non-empty array argument"
-    --   | otherwise = Right $ ValExpr $ NumFloat $ minimum (elems arr)
-    -- minFunc _ = Left "min expects an array argument"
-
 -- | Make an array value from a list, indexed at 0
 mkArray :: [Float] -> Value
 mkArray xs = VArray $ listArray (0, fromIntegral (length xs) - 1) xs
@@ -216,9 +205,20 @@ bigStep env opts (App e1 es) = do
 
     apply _ _ = Left "Application expects a function"
 
--- Type application only matters for typechecking; at runtime it is erased
--- and the underlying (still-curried) function value is returned unchanged.
-bigStep env opts (TyIndex e _tys) = bigStep env opts e
+-- e[args]: if e is an array, fetch an item. Otherwise it was a type
+-- application, and types don't exist at runtime, so return e unchanged.
+bigStep env opts (Index e args) = do
+  v <- bigStep env opts e
+  case (v, args) of
+    (VArray arr, [i]) -> do
+      iv <- bigStep env opts i
+      case iv of
+        ValExpr (NumInteger n)
+          | inRange (bounds arr) n -> Right $ ValExpr $ NumFloat (arr ! n)
+          | otherwise -> Left $ "Array index " ++ show n ++ " is out of bounds"
+        _ -> Left "Array index must be an integer"
+    (VArray _, _) -> Left "Array subscript expects exactly one index"
+    _ -> Right v
 
 bigStep env opts (Sig e _) = bigStep env opts e
 bigStep env opts (Cast e) = bigStep env opts e

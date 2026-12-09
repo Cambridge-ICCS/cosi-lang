@@ -1,0 +1,6 @@
+# The type given in id[...] must match the argument's units
+def id[T](x : T) -> T:
+  return x
+
+v : Float[Unit[m / s]] = 5.0
+it = id[Float[Unit[m]]](v)

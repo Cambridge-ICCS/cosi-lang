@@ -50,7 +50,7 @@ buildTypes inScope defs = do
 -- Infer the type of an entire program, given the typing context of anything
 -- it imports
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram imported = typeCheckProgram' [] (imported ++ builtInFunctions)
+typeCheckProgram imported = typeCheckProgram' [] (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
   where
     -- Type check a program
     --   * First argument is a stack of optional return types for function blocks
@@ -337,15 +337,42 @@ synth_ gamma (Abs params e)
       return (x, tyA')
     elaborateAbsParam (_, Nothing) = Left $ CannotSynthType (Abs params e)
 
--- Type checking a type specialisation, e.g. `id[Float[1]]`
-synth_ gamma (TyIndex e tys) = do
-  tys' <- traverse (`checkKind` type0) tys
+-- -- Type checking a type specialisation, e.g. `id[Float[1]]`
+-- synth_ gamma (TyIndex e tys) = do
+--   tys' <- traverse (`checkKind` type0) tys
+--   ty <- synth gamma e
+--   applyTypeArgs ty tys'
+--   where
+--     applyTypeArgs ty [] = Right ty
+--     applyTypeArgs (Forall alpha tau) (t:ts) =
+--       applyTypeArgs (substituteType tau (alpha, t)) ts
+--     applyTypeArgs ty (_:_) = Left $ ExpectingPolymorphicType ty
+
+-- Type checking e[args]: either a type specialisation (id[Float[1]])
+-- or an array subscript (xs[0]). Decide by looking at the type of e.
+synth_ gamma (Index e args) = do
   ty <- synth gamma e
-  applyTypeArgs ty tys'
+  case ty of
+    -- e is polymorphic: the args are types (e.g. id[Float[1]], or Quantity[Angle]])
+    Forall _ _ -> do
+      tys  <- traverse exprToType args
+      tys' <- traverse (`checkKind` type0) tys
+      applyTypeArgs ty tys' -- apply the type arguments to the polymorphic type
+
+    -- e is an array: the arg is a position (e.g. xs[0])
+    TyApp (TyCon _ "array") [elemTy] ->
+      case args of
+        [i] -> do
+          check gamma i (tyCon0 "int")
+          return elemTy
+        _ -> Left $ ArrayIndexArity (length args)
+
+    -- anything else can't be indexed (e.g. xs[0] where xs : Float[1])
+    _ -> Left $ ExpectingIndexableType ty
   where
-    applyTypeArgs ty [] = Right ty
+    applyTypeArgs ty [] = Right ty -- E.g. id[] is valid, and just returns the polymorphic type
     applyTypeArgs (Forall alpha tau) (t:ts) =
-      applyTypeArgs (substituteType tau (alpha, t)) ts
+      applyTypeArgs (substituteType tau (alpha, t)) ts -- 
     applyTypeArgs ty (_:_) = Left $ ExpectingPolymorphicType ty
 
 {-
@@ -864,6 +891,15 @@ errorToString (TermLevelTypeAbstraction alpha) =
 errorToString TypeApplicationExpectsType =
   "Type application expects a type"
 
+errorToString (NotAType e) =
+  "Expected a type in type application but got '" <> pprint e <> "'"
+
+errorToString (ExpectingIndexableType t) =
+  "Expecting an indexable type but got '" <> pprint (normalise t) <> "'"
+
+errorToString (ArrayIndexArity n) =
+  "Array expects exactly one index but got " <> show n
+
 errorToString (WellFormednessError err) =
   "Malformed program: " <> case err of
     MissingParameterAnnotation parameter ->
@@ -1002,3 +1038,24 @@ constantScalar _ = Nothing
 tryM :: Monad m => Maybe a -> m a -> m a
 tryM Nothing error = error
 tryM (Just x) _    = return x
+
+exprToType :: Expr -> Either TypeError (Type 0)
+exprToType (Var x)          = Right (tyCon0 x)                              -- Float, m, T
+exprToType (NumInteger n)   = Right (tyCon0 (show n))                       -- 1
+exprToType (NumFloat n)     = Right (TyRat (rationalOfFloat n))             -- 1.0
+exprToType (Index e es)     = TyApp <$> exprToType e <*> mapM exprToType es -- T[1], T[2]
+-- Binary operators that are numerical
+exprToType (BinOp BinOpTimes a b) =                                         -- T1 * T2
+  ProdTy <$> exprToType a <*> exprToType b
+exprToType (BinOp BinOpDivide a b) =                                        -- T1 / T2
+  ProdTy <$> exprToType a <*> (reciprocalType <$> exprToType b)
+exprToType (BinOp BinOpExp a b) =                                           -- T1 ^ 2.0
+  case constantScalar b of
+    Just r -> (\ta -> ExponentTy ta r) <$> exprToType a
+    Nothing -> Left (NotAType b)
+exprToType (BinOp BinOpPlus a b) =                                          -- T1 + T2
+  SumTy <$> exprToType a <*> exprToType b
+exprToType (UnOp UnOpNegate a) =                                            -- -1
+  NegTy <$> exprToType a
+
+exprToType e = Left (NotAType e)

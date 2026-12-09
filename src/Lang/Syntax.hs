@@ -73,7 +73,7 @@ data Expr where
     MkApp :: Maybe SrcPos -> Expr -> [Expr]  -> Expr
     MkVar :: Maybe SrcPos -> Identifier      -> Expr
     MkSig :: Maybe SrcPos -> Expr -> Type 0  -> Expr
-    MkTyIndex :: Maybe SrcPos -> Expr -> [Type 0] -> Expr
+    MkIndex :: Maybe SrcPos -> Expr -> [Expr] -> Expr
     MkLet :: Maybe SrcPos -> Identifier -> Expr -> Expr -> Expr
     MkCast :: Maybe SrcPos -> Expr -> Expr
     MkZero :: Maybe SrcPos -> Expr
@@ -98,7 +98,7 @@ exprPos (MkAbs p _ _)       = p
 exprPos (MkApp p _ _)       = p
 exprPos (MkVar p _)         = p
 exprPos (MkSig p _ _)       = p
-exprPos (MkTyIndex p _ _)   = p
+exprPos (MkIndex p _ _)     = p
 exprPos (MkLet p _ _ _)     = p
 exprPos (MkCast p _)        = p
 exprPos (MkZero p)          = p
@@ -135,9 +135,9 @@ pattern Sig :: Expr -> Type 0 -> Expr
 pattern Sig e t <- MkSig _ e t
   where Sig e t = MkSig Nothing e t
 
-pattern TyIndex :: Expr -> [Type 0] -> Expr
-pattern TyIndex e tys <- MkTyIndex _ e tys
-  where TyIndex e tys = MkTyIndex Nothing e tys
+pattern Index :: Expr -> [Expr] -> Expr
+pattern Index e es <- MkIndex _ e es
+  where Index e es = MkIndex Nothing e es
 
 pattern Let :: Identifier -> Expr -> Expr -> Expr
 pattern Let x e1 e2 <- MkLet _ x e1 e2
@@ -203,11 +203,11 @@ pattern Cond :: Expr -> Expr -> Expr -> Expr
 pattern Cond e1 e2 e3 <- MkCond _ e1 e2 e3
   where Cond e1 e2 e3 = MkCond Nothing e1 e2 e3
 
-{-# COMPLETE MkAbs, MkApp, MkVar, MkSig, MkTyIndex, MkLet, MkCast,
+{-# COMPLETE MkAbs, MkApp, MkVar, MkSig, MkIndex, MkLet, MkCast,
              MkZero, MkSucc, MkPair, MkFst, MkSnd,
             MkCase, MkNumFloat, MkNumInteger, MkStringConst, MkBinOp,
              MkCon, MkCond #-}
-{-# COMPLETE Abs, App, Var, Sig, TyIndex, Let, Cast,
+{-# COMPLETE Abs, App, Var, Sig, Index, Let, Cast,
              Zero, Succ, Pair, Fst, Snd,
              Case, NumFloat, NumInteger, StringConst, BinOp, Con,
              Cond #-}
@@ -360,7 +360,7 @@ class Term t where
 
 instance Term Expr where
   boundVars (Abs params e)               = Set.fromList (map fst params) `Set.union` boundVars e
-  boundVars (TyIndex e tys)              = boundVars e `Set.union` Set.unions (map boundVars tys)
+  boundVars (Index e es)                 = boundVars e `Set.union` Set.unions (map boundVars es)
   boundVars (App e1 es)                  = boundVars e1 `Set.union` Set.unions (map boundVars es)
   boundVars (Var var)                    = Set.empty
   boundVars (Sig e _)                    = boundVars e
@@ -377,7 +377,7 @@ instance Term Expr where
   boundVars _                            = Set.empty
 
   freeVars (Abs params e)                = foldr Set.delete (freeVars e) (map fst params)
-  freeVars (TyIndex e tys)               = freeVars e `Set.union` Set.unions (map freeVars tys)
+  freeVars (Index e es)                  = freeVars e `Set.union` Set.unions (map freeVars es)
   freeVars (App e1 es)                   = freeVars e1 `Set.union` Set.unions (map freeVars es)
   freeVars (Var var)                     = Set.singleton var
   freeVars (Sig e _)                     = freeVars e

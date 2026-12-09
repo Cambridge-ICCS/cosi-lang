@@ -1,0 +1,1 @@
+tests/cases/negative/index-not-indexable.cosi:3:7: Expecting an indexable type but got 'Float[{Base}][1]'
