@@ -15,7 +15,7 @@ import Control.Monad
 
 -- **************************************
 -- ** Evaluation context and values
--- ***************************************
+-- **************************************
 
 -- Result of evaluating is a value which is either a (normal form) expression
 -- or a function closure
@@ -62,6 +62,7 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
               , ("len", VPrimitive "len" lenFunc)
               , ("max", VPrimitive "max" (foldArray "max" GT))
               , ("min", VPrimitive "min" (foldArray "min" LT))
+              , ("sum", VPrimitive "sum" sumFunc)
               ]
   where
     floatFunc1 _ f [ValExpr (NumFloat n)] = Right $ ValExpr $ NumFloat $ f n
@@ -98,6 +99,17 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
 
     lenFunc [VArray arr] = Right $ ValExpr $ NumInteger $ toInteger $ length arr
     lenFunc _ = Left "len expects an array argument"
+
+    sumFunc [VArray arr] = do
+      let elemsList = elems arr
+      case elemsList of
+        [] -> Left "Sum expects a non-empty array argument"
+        (first:rest) -> foldM add first rest
+      where
+        add (ValExpr (NumFloat n1)) (ValExpr (NumFloat n2)) = Right $ ValExpr $ NumFloat $ n1 + n2
+        add (ValExpr (NumInteger n1)) (ValExpr (NumInteger n2)) = Right $ ValExpr $ NumInteger $ n1 + n2
+        add _ _ = Left "Sum expects an array of numbers"
+    sumFunc _ = Left "Sum expects an array argument"
 
     -- Fold over an array, using a comparison function to determine the result
     foldArray name want [VArray arr] =

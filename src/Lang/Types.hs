@@ -472,6 +472,12 @@ synth_ gamma (App (Var "min") [xs]) = do
     TyApp (TyCon _ "array") [elemTy] -> Right elemTy
     _ -> Left $ ExpectingArrayType t
 
+synth_ gamma (App (Var "sum") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
 synth_ gamma (App e1 es) =
   -- Synth the left-hand side
   case synth gamma e1 of
