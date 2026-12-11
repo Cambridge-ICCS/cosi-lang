@@ -1,0 +1,3 @@
+# An array subscript takes exactly one index
+xs = range(0, 10, 2)
+it = xs[1, 2]

@@ -282,7 +282,7 @@ TypeAtom
 Juxt :: { [Option] -> Expr }
   : Juxt '(' Arguments ')'            { \opts -> App ($1 opts) ($3 opts) }
   | Juxt '(' ')'                      { \opts -> App ($1 opts) [] }
-  | Juxt '[' ManyTypesMore ']'        { \opts -> MkTyIndex (mkPos $2) ($1 opts) ($3 opts) }
+  | Juxt '[' Arguments ']'            { \opts -> MkIndex (mkPos $2) ($1 opts) ($3 opts) }
   | cast '(' Atom ')'                 { \opts -> MkCast (mkPos $1) ($3 opts) }
   | Atom                      { $1 }
 
@@ -315,10 +315,16 @@ Atom :: { [Option] -> Expr }
           let (TokenInt _ x) = $1
           in MkNumInteger (mkPos $1) (fromIntegral $ read x) }
 
-    | STRING
-       { \opts ->
-      let (TokenString _ x) = $1
-      in MkStringConst (mkPos $1) (read x) }
+  | STRING
+      { \opts ->
+    let (TokenString _ x) = $1
+    in MkStringConst (mkPos $1) (read x) }
+
+  | '[' Arguments ']'
+      { \opts -> MkArrayLit (mkPos $1) ($2 opts) }
+
+  | '[' ']' -- For empty arrays
+      { \opts -> MkArrayLit (mkPos $1) [] }
 
   -- For later
   -- | '?' { Hole }

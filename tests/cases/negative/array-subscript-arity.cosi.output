@@ -1,0 +1,1 @@
+tests/cases/negative/array-subscript-arity.cosi:3:8: Array expects exactly one index but got 2

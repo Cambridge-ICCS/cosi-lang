@@ -1,0 +1,14 @@
+"""
+Both meanings of `e[...]` in one program: explicit type application
+(`id[Float[1]]`) and array subscripting (`xs[1]`), including one nested
+inside the other. Regression test for the merged Index node.
+"""
+def id[T](x : T) -> T:
+  return x
+
+def const[S, T](x : S, y : T) -> T:
+  return y
+
+xs = range(0, 10, 2)
+
+it = (id[Integer[1]](xs[1]), const[Integer[1], Integer[1]](xs[0], xs[4]))

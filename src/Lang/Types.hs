@@ -50,7 +50,7 @@ buildTypes inScope defs = do
 -- Infer the type of an entire program, given the typing context of anything
 -- it imports
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram = typeCheckProgram' []
+typeCheckProgram imported = typeCheckProgram' [] (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
   where
     -- Type check a program
     --   * First argument is a stack of optional return types for function blocks
@@ -205,6 +205,9 @@ check_ gamma (Pair e1 e2) (ProdTy t1 t2) = do
   check gamma e1 t1
   check gamma e2 t2
 
+check_ gamma (ArrayLit es) (TyApp (TyCon _ "array") [elemTy]) =
+  mapM_ (\e -> check gamma e elemTy) es -- check each element is the same type as the array's element type
+
 -- A numeric expression built only from literals is itself a literal, so it
 -- can be checked at any numeric type, e.g. x : Float[Unit[s] & Point] = 3.0 * 2.0
 check_ gamma e ty@(isGradableNumericType -> Just (_, _, desc))
@@ -218,6 +221,8 @@ check_ gamma e ty@(isGradableNumericType -> Just (_, _, desc))
 -- Operators have their type synthesised from their operands and compared
 check_ gamma e@(BinOp {}) ty = synth gamma e >>= \ty' -> typeSubsumption ty' (IsSpec ty)
 check_ gamma e@(UnOp {})  ty = synth gamma e >>= \ty' -> typeSubsumption ty' (IsSpec ty)
+
+check_ gamma (ArrayLit _) ty = Left $ ExpectingArrayType ty
 
 check_ gamma (Pair _ _) t = Left $ NonProductTypeToPair t
 
@@ -337,15 +342,31 @@ synth_ gamma (Abs params e)
       return (x, tyA')
     elaborateAbsParam (_, Nothing) = Left $ CannotSynthType (Abs params e)
 
--- Type checking a type specialisation, e.g. `id[Float[1]]`
-synth_ gamma (TyIndex e tys) = do
-  tys' <- traverse (`checkKind` type0) tys
+-- Type checking e[args]: either a type specialisation (id[Float[1]])
+-- or an array subscript (xs[0]). Decide by looking at the type of e.
+synth_ gamma (Index e args) = do
   ty <- synth gamma e
-  applyTypeArgs ty tys'
+  case ty of
+    -- e is polymorphic: the args are types (e.g. id[Float[1]], or Quantity[Angle]])
+    Forall _ _ -> do
+      tys  <- traverse exprToType args
+      tys' <- traverse (`checkKind` type0) tys
+      applyTypeArgs ty tys' -- apply the type arguments to the polymorphic type
+
+    -- e is an array: the arg is a position (e.g. xs[0])
+    TyApp (TyCon _ "array") [elemTy] ->
+      case args of
+        [i] -> do
+          check gamma i (tyCon0 "int")
+          return elemTy
+        _ -> Left $ ArrayIndexArity (length args)
+
+    -- anything else can't be indexed (e.g. xs[0] where xs : Float[1])
+    _ -> Left $ ExpectingIndexableType ty
   where
-    applyTypeArgs ty [] = Right ty
+    applyTypeArgs ty [] = Right ty -- E.g. id[] is valid, and just returns the polymorphic type
     applyTypeArgs (Forall alpha tau) (t:ts) =
-      applyTypeArgs (substituteType tau (alpha, t)) ts
+      applyTypeArgs (substituteType tau (alpha, t)) ts -- 
     applyTypeArgs ty (_:_) = Left $ ExpectingPolymorphicType ty
 
 {-
@@ -428,6 +449,35 @@ synth_ gamma (App (Var "from_SI") [e]) = do
         Right t'
       _ -> Left $ ContextualError $ "from_SI expects a Float argument but got " <> pprint t
 
+synth_ gamma (App (Var "fill") [n, x]) = do
+  check gamma n (tyCon0 "int")
+  t <- synth gamma x
+  Right (TyApp (tyCon0 "array") [t])
+
+synth_ gamma (App (Var "len") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [_] -> Right (tyCon0 "int")
+    _ -> Left $ ExpectingArrayType t
+
+synth_ gamma (App (Var "max") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
+synth_ gamma (App (Var "min") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
+synth_ gamma (App (Var "sum") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
 synth_ gamma (App e1 es) =
   -- Synth the left-hand side
   case synth gamma e1 of
@@ -446,6 +496,14 @@ synth_ gamma Zero =
 
 synth_ gamma Succ =
   Right (FunTy [natTy] natTy)
+
+synth_ gamma (ArrayLit []) =
+  Right (TyApp (tyCon0 "array") [tyCon0 "float"])
+
+synth_ gamma (ArrayLit (e:es)) = do
+  t <- synth gamma e -- Get the type of the first element
+  mapM_ (\e' -> check gamma e' t) es -- Confirm the rest of the elements have the same type
+  Right (TyApp (tyCon0 "array") [t]) -- Create the array type with the element type
 
 synth_ gamma (Pair e1 e2) =
   case synth gamma e1 of
@@ -864,6 +922,18 @@ errorToString (TermLevelTypeAbstraction alpha) =
 errorToString TypeApplicationExpectsType =
   "Type application expects a type"
 
+errorToString (NotAType e) =
+  "Expected a type in type application but got '" <> pprint e <> "'"
+
+errorToString (ExpectingIndexableType t) =
+  "Expecting an indexable type but got '" <> pprint (normalise t) <> "'"
+
+errorToString (ArrayIndexArity n) =
+  "Array expects exactly one index but got " <> show n
+
+errorToString (ExpectingArrayType t) =
+  "Expecting an array type but got '" <> pprint (normalise t) <> "'"
+
 errorToString (WellFormednessError err) =
   "Malformed program: " <> case err of
     MissingParameterAnnotation parameter ->
@@ -1002,3 +1072,24 @@ constantScalar _ = Nothing
 tryM :: Monad m => Maybe a -> m a -> m a
 tryM Nothing error = error
 tryM (Just x) _    = return x
+
+exprToType :: Expr -> Either TypeError (Type 0)
+exprToType (Var x)          = Right (tyCon0 x)                              -- Float, m, T
+exprToType (NumInteger n)   = Right (tyCon0 (show n))                       -- 1
+exprToType (NumFloat n)     = Right (TyRat (rationalOfFloat n))             -- 1.0
+exprToType (Index e es)     = TyApp <$> exprToType e <*> mapM exprToType es -- T[1], T[2]
+-- Binary operators that are numerical
+exprToType (BinOp BinOpTimes a b) =                                         -- T1 * T2
+  ProdTy <$> exprToType a <*> exprToType b
+exprToType (BinOp BinOpDivide a b) =                                        -- T1 / T2
+  ProdTy <$> exprToType a <*> (reciprocalType <$> exprToType b)
+exprToType (BinOp BinOpExp a b) =                                           -- T1 ^ 2.0
+  case constantScalar b of
+    Just r -> (\ta -> ExponentTy ta r) <$> exprToType a
+    Nothing -> Left (NotAType b)
+exprToType (BinOp BinOpPlus a b) =                                          -- T1 + T2
+  SumTy <$> exprToType a <*> exprToType b
+exprToType (UnOp UnOpNegate a) =                                            -- -1
+  NegTy <$> exprToType a
+
+exprToType e = Left (NotAType e)

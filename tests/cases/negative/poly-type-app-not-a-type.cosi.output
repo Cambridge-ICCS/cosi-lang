@@ -1,0 +1,1 @@
+tests/cases/negative/poly-type-app-not-a-type.cosi:5:8: Expected a type in type application but got 'sqrt(2.0)'

@@ -1,0 +1,2 @@
+xs : array[float] = [1.0, 2.0, 3.0]
+it : float = xs[0]

@@ -61,6 +61,10 @@ data TypeError
   | FreeVariablesInAbstraction [Identifier]
   | TermLevelTypeAbstraction Identifier
   | TypeApplicationExpectsType
+  | NotAType Expr -- E.g. id[3.5 + x] doesn't work
+  | ExpectingIndexableType (Type 0) -- e.g. 5.0[0] doesn't work
+  | ArrayIndexArity Int -- e.g. arr[1,2] when arr is a 1D array doesn't work
+  | ExpectingArrayType (Type 0) -- e.g. x : float = [1.0, 2.0] doesn't work
 
   -- Program well-formedness errors
   | WellFormednessError WellFormednessError

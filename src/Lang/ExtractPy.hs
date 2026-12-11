@@ -103,7 +103,7 @@ pyExpr (App e1 es)            = bracketPy e1 ++ "(" ++ intercalate ", " (map pyE
 pyExpr (Var var)              = var
 -- Type indexing/application, signatures, casts and lifts are all
 -- run-time identities: erase them and keep the underlying term.
-pyExpr (TyIndex e _)          = pyExpr e
+pyExpr (Index e _)            = pyExpr e
 pyExpr (Sig e _)              = pyExpr e
 pyExpr (Cast e)               = pyExpr e
 -- let becomes an immediately-applied lambda
@@ -126,6 +126,7 @@ pyExpr (StringConst s)        = pyStringLit s
 pyExpr (Cond e1 e2 e3)        = pyExpr e1 ++ " if " ++ pyExpr e2 ++ " else " ++ pyExpr e3
 pyExpr (Con c [])             = c
 pyExpr (Con c es)             = c ++ "(" ++ intercalate ", " (map pyExpr es) ++ ")"
+pyExpr (ArrayLit es)          = "[" ++ intercalate ", " (map pyExpr es) ++ "]"
 
 -- | Render a Haskell string as a Python string literal, escaping only the
 -- characters that need it and passing everything else through untouched.

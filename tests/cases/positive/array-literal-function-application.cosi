@@ -1,0 +1,3 @@
+xs = [1, 2, 3]
+
+it = [max(xs), min(xs), len(xs), sum(xs)]
