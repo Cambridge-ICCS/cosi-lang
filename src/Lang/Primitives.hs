@@ -61,17 +61,13 @@ desc2 = tyCon2 "Descriptor"
 -- | Built-in array function and their types
 builtInFunctions :: [(Identifier, Type 0)]
 builtInFunctions =
-  [ ("ones", FunTy [int] arrF),
-    ("zeros", FunTy [int] arrF),
-    ("range", FunTy [int, int, int] arrF), -- range(start, stop, step)
-    ("len", FunTy [arrF] int),
-    ("max", FunTy [arrF] float),
-    ("min", FunTy [arrF] float)
+  [ ("ones", FunTy [int] arrI),
+    ("zeros", FunTy [int] arrI),
+    ("range", FunTy [int, int, int] arrI) -- range(start, stop, step), and assuming it returns integers for now
   ]
   where
     int = tyCon0 "int"
-    float = tyCon0 "float"
-    arrF = TyApp (tyCon0 "array") [tyCon0 "float"]
+    arrI = TyApp (tyCon0 "array") [tyCon0 "int"]
 
 -- TODO:
 -- prims :: [(Identifier, Type 0)]

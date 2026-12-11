@@ -35,8 +35,6 @@ instance PrettyPrint Expr where
     pprint (Var var) = var
     pprint (Sig e t) = bracket_pprint e ++ " : " ++ pprint t
     pprint (Cast t)  = "cast " ++ pprint t
-    -- Poly
-    -- pprint (TyIndex e tys) = pprint e ++ "[" ++ intercalate ", " (map pprint tys) ++ "]"
     pprint (Index e es) = pprint e ++ "[" ++ intercalate ", " (map pprint es) ++ "]"
     -- ML
     pprint (Let x e1 e2) = "let " ++ x ++ " = " ++ pprint e1 ++ " in " ++ pprint e2

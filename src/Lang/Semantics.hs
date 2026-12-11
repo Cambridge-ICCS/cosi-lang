@@ -9,6 +9,8 @@ import Data.Array
 import Lang.PrettyPrint
 import Lang.Primitives (dataConstructors)
 import qualified Data.Map.Lazy as Map
+import Data.List (intercalate)
+import Control.Monad
 -- import Debug.Trace
 
 -- **************************************
@@ -20,14 +22,14 @@ import qualified Data.Map.Lazy as Map
 data Value =
     VClosure   { closureParams :: [Identifier], closureBody :: [Def 'Desugared], closureEnv :: Env }
   | VPrimitive { primitiveName :: String, primitiveFunc :: [Value] -> Either String Value }
-  | VArray     { arrayData :: Array Integer Float }
+  | VArray     { arrayData :: Array Integer Value }
   | ValExpr Expr
 
 instance PrettyPrint Value where
   pprint (ValExpr e) = pprint e
   pprint (VPrimitive name _) = "<primitive:" ++ name ++ ">"
   pprint (VClosure params _ _) = "<function/" ++ show (length params) ++ ">"
-  pprint (VArray arr) = "<array:" ++ show (elems arr) ++ ">"
+  pprint (VArray arr) = "<array:[" ++ intercalate ", " (map pprint (elems arr)) ++ "]>"
 
 -- | Project a normal-form expression out of a value
 -- (closures have no expression form)
@@ -53,12 +55,13 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
               , ("from_SI", VPrimitive "from_SI" idFunc)
               
               -- array primitives
-              , ("ones", VPrimitive "ones" (filled 1))
-              , ("zeros", VPrimitive "zeros" (filled 0))
+              , ("ones", VPrimitive "ones" (filled (ValExpr (NumInteger 1))))
+              , ("zeros", VPrimitive "zeros" (filled (ValExpr (NumInteger 0))))
+              , ("fill", VPrimitive "fill" fillFunc)
               , ("range", VPrimitive "range" rangeFunc)
               , ("len", VPrimitive "len" lenFunc)
-              , ("max", VPrimitive "max" (foldArray "max" maximum))
-              , ("min", VPrimitive "min" (foldArray "min" minimum))
+              , ("max", VPrimitive "max" (foldArray "max" GT))
+              , ("min", VPrimitive "min" (foldArray "min" LT))
               ]
   where
     floatFunc1 _ f [ValExpr (NumFloat n)] = Right $ ValExpr $ NumFloat $ f n
@@ -74,28 +77,44 @@ primitives = [ ("sqrt", VPrimitive "sqrt" sqrtFunc)
     sqrtFunc _ = Left "cosi bug: sqrt expects a single float argument"
 
     -- Array functions
-    -- ones(n)/zeros(n): an array of n copies of x
-    filled x [ValExpr (NumInteger n)]
-      | n >= 0 = Right $ mkArray (replicate (fromInteger n) x)
-      | otherwise = Left "Array size must not be negative"
+    -- ones(n)/zeros(n): an array of n copies of a fixed value x
+    filled x [ValExpr (NumInteger n)] = fillN n x
     filled _ _ = Left "ones/zeros expects a single integer argument"
 
+    -- fill(n, x): an array of n copies of any value x
+    fillFunc [ValExpr (NumInteger n), x] = fillN n x
+    fillFunc _ = Left "fill expects an integer size and a value"
+
+    -- shared helper: check the size, then build the array
+    fillN n x
+      | n >= 0    = Right $ mkArray (replicate (fromInteger n) x)
+      | otherwise = Left "Array size must not be negative"
+
     rangeFunc [ValExpr (NumInteger start), ValExpr (NumInteger stop), ValExpr (NumInteger step)]
-      | step > 0 = Right $ mkArray $ map fromInteger $ takeWhile (< stop) [start, start + step ..]
-      | step < 0 = Right $ mkArray $ map fromInteger $ takeWhile (> stop) [start, start + step ..]
+      | step > 0 = Right $ mkArray $ map (ValExpr . NumInteger) $ takeWhile (< stop) [start, start + step ..]
+      | step < 0 = Right $ mkArray $ map (ValExpr . NumInteger) $ takeWhile (> stop) [start, start + step ..]
       | otherwise = Left "Step must not be zero"
     rangeFunc _ = Left "range expects three integer arguments"
 
     lenFunc [VArray arr] = Right $ ValExpr $ NumInteger $ toInteger $ length arr
     lenFunc _ = Left "len expects an array argument"
 
-    foldArray name f [VArray arr]
-      | null arr = Left $ name ++ " expects a non-empty array argument"
-      | otherwise = Right $ ValExpr $ NumFloat $ f (elems arr)
+    -- Fold over an array, using a comparison function to determine the result
+    foldArray name want [VArray arr] =
+      case elems arr of
+        [] -> Left $ name ++ " expects a non-empty array argument"
+        (first:rest) -> foldM pick first rest
+      where
+        pick acc x = do
+          order <- case (acc, x) of
+            (ValExpr (NumFloat n1), ValExpr (NumFloat n2)) -> Right (compare n2 n1)
+            (ValExpr (NumInteger n1), ValExpr (NumInteger n2)) -> Right (compare n2 n1)
+            _ -> Left $ name ++ " expects an array of numbers"
+          Right $ if order == want then x else acc
     foldArray name _ _ = Left $ name ++ " expects an array argument"
 
 -- | Make an array value from a list, indexed at 0
-mkArray :: [Float] -> Value
+mkArray :: [Value] -> Value
 mkArray xs = VArray $ listArray (0, fromIntegral (length xs) - 1) xs
 
 -- Empty env (at top of lexical scope)
@@ -214,7 +233,7 @@ bigStep env opts (Index e args) = do
       iv <- bigStep env opts i
       case iv of
         ValExpr (NumInteger n)
-          | inRange (bounds arr) n -> Right $ ValExpr $ NumFloat (arr ! n)
+          | inRange (bounds arr) n -> Right (arr ! n)
           | otherwise -> Left $ "Array index " ++ show n ++ " is out of bounds"
         _ -> Left "Array index must be an integer"
     (VArray _, _) -> Left "Array subscript expects exactly one index"
@@ -354,9 +373,5 @@ bigStep env opts (Con c es) = do
 -- Evaluate each element, check it is a float, then build the array
 -- Currently only works with floats
 bigStep env opts (ArrayLit es) = do
-  vs     <- mapM (\e -> bigStep env opts e >>= valueToExpr) es -- evaluate each element
-  floats <- mapM toFloat vs                                     -- unwrap NumFloat n to n
-  return $ mkArray floats
-  where
-    toFloat (NumFloat n) = Right n
-    toFloat _            = Left "Array elements must be floats"
+  vs <- mapM (bigStep env opts) es -- evaluate each element to a Value
+  return $ mkArray vs -- build an array from the Values

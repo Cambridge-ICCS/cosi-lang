@@ -449,6 +449,29 @@ synth_ gamma (App (Var "from_SI") [e]) = do
         Right t'
       _ -> Left $ ContextualError $ "from_SI expects a Float argument but got " <> pprint t
 
+synth_ gamma (App (Var "fill") [n, x]) = do
+  check gamma n (tyCon0 "int")
+  t <- synth gamma x
+  Right (TyApp (tyCon0 "array") [t])
+
+synth_ gamma (App (Var "len") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [_] -> Right (tyCon0 "int")
+    _ -> Left $ ExpectingArrayType t
+
+synth_ gamma (App (Var "max") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
+synth_ gamma (App (Var "min") [xs]) = do
+  t <- synth gamma xs
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    _ -> Left $ ExpectingArrayType t
+
 synth_ gamma (App e1 es) =
   -- Synth the left-hand side
   case synth gamma e1 of
@@ -474,9 +497,7 @@ synth_ gamma (ArrayLit []) =
 synth_ gamma (ArrayLit (e:es)) = do
   t <- synth gamma e -- Get the type of the first element
   mapM_ (\e' -> check gamma e' t) es -- Confirm the rest of the elements have the same type
-  case t of
-    TyApp (TyCon _ "array") [elemTy] -> Right t -- If the first element is already an array, return its type
-    _ -> Right (TyApp (tyCon0 "array") [t]) -- Otherwise, create an array type with the element type
+  Right (TyApp (tyCon0 "array") [t]) -- Create the array type with the element type
 
 synth_ gamma (Pair e1 e2) =
   case synth gamma e1 of

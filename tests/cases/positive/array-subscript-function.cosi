@@ -2,7 +2,7 @@
 Subscripting an array passed into a function, and inside an annotated
 lambda: the index is a parameter, so it is substituted at call time.
 """
-def get(a : array[float], i : int) -> float:
+def get(a : array[int], i : int) -> int:
   return a[i]
 
 xs = range(0, 10, 2)
