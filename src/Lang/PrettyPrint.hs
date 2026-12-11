@@ -69,6 +69,8 @@ instance PrettyPrint Expr where
     pprint (Con c []) = c
     pprint (Con c es) =
       c ++ "(" ++ concat (map (\e -> pprint e ++ ", ") es) ++ ")"
+    pprint (ArrayLit es) =
+      "[" ++ intercalate ", " (map pprint es) ++ "]"
 
 instance PrettyPrint BinOp where
   pprint op =

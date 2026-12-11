@@ -90,6 +90,7 @@ data Expr where
     MkUnOp  :: Maybe SrcPos -> UnOp  -> Expr -> Expr
     MkLift :: Maybe SrcPos -> Expr -> Type 0 -> Expr
     MkCon   :: Maybe SrcPos -> Identifier -> [Expr]  -> Expr
+    MkArrayLit :: Maybe SrcPos -> [Expr] -> Expr
   deriving Show
 
 -- | Extract the source position from any Expr node
@@ -115,6 +116,7 @@ exprPos (MkUnOp p _ _)      = p
 exprPos (MkLift p _ _)      = p
 exprPos (MkCon p _ _)       = p
 exprPos (MkCond p _ _ _)    = p
+exprPos (MkArrayLit p _)    = p
 
 -- | Position-agnostic pattern synonyms.
 -- In a pattern they match regardless of the stored position.
@@ -203,14 +205,18 @@ pattern Cond :: Expr -> Expr -> Expr -> Expr
 pattern Cond e1 e2 e3 <- MkCond _ e1 e2 e3
   where Cond e1 e2 e3 = MkCond Nothing e1 e2 e3
 
+pattern ArrayLit :: [Expr] -> Expr
+pattern ArrayLit es <- MkArrayLit _ es
+  where ArrayLit es = MkArrayLit Nothing es
+
 {-# COMPLETE MkAbs, MkApp, MkVar, MkSig, MkIndex, MkLet, MkCast,
              MkZero, MkSucc, MkPair, MkFst, MkSnd,
             MkCase, MkNumFloat, MkNumInteger, MkStringConst, MkBinOp,
-             MkCon, MkCond #-}
+             MkCon, MkCond, MkArrayLit #-}
 {-# COMPLETE Abs, App, Var, Sig, Index, Let, Cast,
              Zero, Succ, Pair, Fst, Snd,
              Case, NumFloat, NumInteger, StringConst, BinOp, Con,
-             Cond #-}
+             Cond, ArrayLit #-}
 
 -- Operators
 data BinOp = BinOpPlus
@@ -374,6 +380,7 @@ instance Term Expr where
   boundVars (BinOp _ e1 e2)              = boundVars e1 `Set.union` boundVars e2
   boundVars (Lift e t)                   = boundVars e `Set.union` boundVars t
   boundVars (Cond e1 e2 e3)              = boundVars e1 `Set.union` boundVars e2 `Set.union` boundVars e3
+  boundVars (ArrayLit es)                = Set.unions (map boundVars es)
   boundVars _                            = Set.empty
 
   freeVars (Abs params e)                = foldr Set.delete (freeVars e) (map fst params)
@@ -391,6 +398,7 @@ instance Term Expr where
   freeVars (BinOp _ e1 e2)               = freeVars e1 `Set.union` freeVars e2
   freeVars (Lift e t)                    = freeVars e `Set.union` freeVars t
   freeVars (Cond e1 e2 e3)               = freeVars e1 `Set.union` freeVars e2 `Set.union` freeVars e3
+  freeVars (ArrayLit es)                 = Set.unions (map freeVars es)
   freeVars _                             = Set.empty
 
   mkVar = Var

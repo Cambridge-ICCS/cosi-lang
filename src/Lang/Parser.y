@@ -315,10 +315,16 @@ Atom :: { [Option] -> Expr }
           let (TokenInt _ x) = $1
           in MkNumInteger (mkPos $1) (fromIntegral $ read x) }
 
-    | STRING
-       { \opts ->
-      let (TokenString _ x) = $1
-      in MkStringConst (mkPos $1) (read x) }
+  | STRING
+      { \opts ->
+    let (TokenString _ x) = $1
+    in MkStringConst (mkPos $1) (read x) }
+
+  | '[' Arguments ']'
+      { \opts -> MkArrayLit (mkPos $1) ($2 opts) }
+
+  | '[' ']' -- For empty arrays
+      { \opts -> MkArrayLit (mkPos $1) [] }
 
   -- For later
   -- | '?' { Hole }

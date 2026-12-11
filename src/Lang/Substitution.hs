@@ -80,6 +80,9 @@ substituteExpr (Con c es) s =
 substituteExpr (Cond e1 e2 e3) s =
   Cond (substituteExpr e1 s) (substituteExpr e2 s) (substituteExpr e3 s)
 
+substituteExpr (ArrayLit es) s =
+  ArrayLit (map (`substituteExpr` s) es)
+
 -- substitute_binding x e (y,e') substitutes e' into e for y,
 -- but assumes e has just had binder x introduced
 substitute_binding :: (Term t, Substitutable t) => Identifier -> t -> (Identifier, t) -> (Identifier, t)

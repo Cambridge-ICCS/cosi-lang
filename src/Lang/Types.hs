@@ -205,6 +205,9 @@ check_ gamma (Pair e1 e2) (ProdTy t1 t2) = do
   check gamma e1 t1
   check gamma e2 t2
 
+check_ gamma (ArrayLit es) (TyApp (TyCon _ "array") [elemTy]) =
+  mapM_ (\e -> check gamma e elemTy) es -- check each element is the same type as the array's element type
+
 -- A numeric expression built only from literals is itself a literal, so it
 -- can be checked at any numeric type, e.g. x : Float[Unit[s] & Point] = 3.0 * 2.0
 check_ gamma e ty@(isGradableNumericType -> Just (_, _, desc))
@@ -218,6 +221,8 @@ check_ gamma e ty@(isGradableNumericType -> Just (_, _, desc))
 -- Operators have their type synthesised from their operands and compared
 check_ gamma e@(BinOp {}) ty = synth gamma e >>= \ty' -> typeSubsumption ty' (IsSpec ty)
 check_ gamma e@(UnOp {})  ty = synth gamma e >>= \ty' -> typeSubsumption ty' (IsSpec ty)
+
+check_ gamma (ArrayLit _) ty = Left $ ExpectingArrayType ty
 
 check_ gamma (Pair _ _) t = Left $ NonProductTypeToPair t
 
@@ -336,17 +341,6 @@ synth_ gamma (Abs params e)
       tyA' <- checkKind tyA type0
       return (x, tyA')
     elaborateAbsParam (_, Nothing) = Left $ CannotSynthType (Abs params e)
-
--- -- Type checking a type specialisation, e.g. `id[Float[1]]`
--- synth_ gamma (TyIndex e tys) = do
---   tys' <- traverse (`checkKind` type0) tys
---   ty <- synth gamma e
---   applyTypeArgs ty tys'
---   where
---     applyTypeArgs ty [] = Right ty
---     applyTypeArgs (Forall alpha tau) (t:ts) =
---       applyTypeArgs (substituteType tau (alpha, t)) ts
---     applyTypeArgs ty (_:_) = Left $ ExpectingPolymorphicType ty
 
 -- Type checking e[args]: either a type specialisation (id[Float[1]])
 -- or an array subscript (xs[0]). Decide by looking at the type of e.
@@ -473,6 +467,16 @@ synth_ gamma Zero =
 
 synth_ gamma Succ =
   Right (FunTy [natTy] natTy)
+
+synth_ gamma (ArrayLit []) =
+  Right (TyApp (tyCon0 "array") [tyCon0 "float"])
+
+synth_ gamma (ArrayLit (e:es)) = do
+  t <- synth gamma e -- Get the type of the first element
+  mapM_ (\e' -> check gamma e' t) es -- Confirm the rest of the elements have the same type
+  case t of
+    TyApp (TyCon _ "array") [elemTy] -> Right t -- If the first element is already an array, return its type
+    _ -> Right (TyApp (tyCon0 "array") [t]) -- Otherwise, create an array type with the element type
 
 synth_ gamma (Pair e1 e2) =
   case synth gamma e1 of
@@ -899,6 +903,9 @@ errorToString (ExpectingIndexableType t) =
 
 errorToString (ArrayIndexArity n) =
   "Array expects exactly one index but got " <> show n
+
+errorToString (ExpectingArrayType t) =
+  "Expecting an array type but got '" <> pprint (normalise t) <> "'"
 
 errorToString (WellFormednessError err) =
   "Malformed program: " <> case err of

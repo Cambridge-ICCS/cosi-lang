@@ -20,7 +20,7 @@ import qualified Data.Map.Lazy as Map
 data Value =
     VClosure   { closureParams :: [Identifier], closureBody :: [Def 'Desugared], closureEnv :: Env }
   | VPrimitive { primitiveName :: String, primitiveFunc :: [Value] -> Either String Value }
-  | VArray     { arrayData :: Array Integer Float}
+  | VArray     { arrayData :: Array Integer Float }
   | ValExpr Expr
 
 instance PrettyPrint Value where
@@ -349,3 +349,14 @@ bigStep env opts (Abs params body) = Right $ VClosure (map fst params) [Return b
 bigStep env opts (Con c es) = do
   vs <- mapM (\e -> bigStep env opts e >>= valueToExpr) es
   return $ ValExpr $ Con c vs
+
+-- Array literal, e.g. [1.0, x * 2.0]
+-- Evaluate each element, check it is a float, then build the array
+-- Currently only works with floats
+bigStep env opts (ArrayLit es) = do
+  vs     <- mapM (\e -> bigStep env opts e >>= valueToExpr) es -- evaluate each element
+  floats <- mapM toFloat vs                                     -- unwrap NumFloat n to n
+  return $ mkArray floats
+  where
+    toFloat (NumFloat n) = Right n
+    toFloat _            = Left "Array elements must be floats"
