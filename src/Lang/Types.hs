@@ -475,7 +475,9 @@ synth_ gamma (App (Var "min") [xs]) = do
 synth_ gamma (App (Var "sum") [xs]) = do
   t <- synth gamma xs
   case t of
-    TyApp (TyCon _ "array") [elemTy] -> Right elemTy
+    TyApp (TyCon _ "array") [ty] -> do
+      assert (isJust $ isGradableNumericType ty) (ExpectingNumericType ty) -- Confirm that it's a numeric type. If not, prints error message
+      Right ty
     _ -> Left $ ExpectingArrayType t
 
 synth_ gamma (App e1 es) =
