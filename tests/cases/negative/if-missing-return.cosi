@@ -1,0 +1,11 @@
+"""
+Only one branch returns, so the function can fall through without
+returning its declared type.
+"""
+def f(b: bool) -> float:
+    if b:
+        return 1.0
+    else:
+        x: float = 2.0
+
+it = f(True)

@@ -1,0 +1,1 @@
+tests/cases/negative/if-definitely-unassigned.cosi:11:16: Variable `y` is definitely unassigned here (it is declared, but not yet assigned)

@@ -1,0 +1,13 @@
+"""
+`y` is declared but assigned in neither branch.
+"""
+def f(b: bool) -> int:
+    x: int
+    y: int
+    if b:
+        x = 1
+    else:
+        x = 2
+    return x + y
+
+it = f(True)

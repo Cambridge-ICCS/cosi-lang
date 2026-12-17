@@ -1,0 +1,12 @@
+"""
+Each branch's assignment is checked against the declared type.
+"""
+def f(metric: bool) -> Float[Unit[m]]:
+    d: Float[Unit[m]]
+    if metric:
+        d = (1.0 : Float[Unit[m]])
+    else:
+        d = (3.0 : Float[Unit[s]])
+    return d
+
+it = f(True)

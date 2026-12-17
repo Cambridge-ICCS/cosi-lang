@@ -1,0 +1,1 @@
+tests/cases/negative/if-branch-unit-mismatch.cosi:6:8: Branches of a conditional disagree on the type of `d`: Float[{UoM}][Unit[m]] vs Float[{UoM}][Unit[s]]

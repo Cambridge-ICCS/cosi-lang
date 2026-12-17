@@ -1,0 +1,12 @@
+"""
+A variable first bound (with an inferred type) inside one branch is not
+definitely assigned after the conditional.
+"""
+def f(b: bool) -> float:
+    if b:
+        z = 1.0
+    else:
+        w = 2.0
+    return z
+
+it = f(True)

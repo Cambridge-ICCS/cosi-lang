@@ -1,0 +1,10 @@
+"""
+With no declared return type, the first `return` fixes the type that later
+returns (in other branches) must match.
+"""
+def f(b: bool):
+    if b:
+        return (1.0 : Float[Unit[m]])
+    return (2.0 : Float[Unit[s]])
+
+it = f(True)
