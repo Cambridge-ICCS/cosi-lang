@@ -39,6 +39,10 @@ data Def (p :: Phase) where
 
     -- Desugared phase definitions
     FunDefElaborated  :: Identifier -> [Identifier] -> [(Identifier, Type 0)] -> Maybe (Type 0) -> [Def 'Desugared] -> Def 'Desugared
+    -- Declaration of a variable's type, without assigning it (`x : T`);
+    -- in the parsed phase this is an 'AnnDef', which might instead be the
+    -- annotation of a function parameter
+    Declare :: Identifier -> Type 0 -> Def 'Desugared
     
     -- Any phase definitions
     ValDef  :: Lhs p -> Expr -> Def p
@@ -52,6 +56,17 @@ data Def (p :: Phase) where
     -- The class name is currently ignored (conventionally `_`).
     ClassDef :: Identifier -> Type 1 -> [(Identifier, Type 1)] -> Def p
     Return  :: Expr -> Def p
+    -- Conditional statement:
+    --   if e1:
+    --     s1
+    --   elif e2:
+    --     s2
+    --   ...
+    --   else:
+    --     s
+    -- as the (non-empty) list of guarded blocks, then the else block (empty
+    -- when there is no `else`)
+    IfDef   :: [(Expr, [Def p])] -> [Def p] -> Def p
 
 data Lhs (p :: Phase) where
   VarLhs   :: Identifier -> Maybe (Type 0) -> Lhs p
