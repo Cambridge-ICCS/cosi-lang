@@ -38,6 +38,7 @@ import Lang.Options
     case    { TokenCase _ }
     if      { TokenIf _ }
     else    { TokenElse _ }
+    elif    { TokenElif _ }
     '|'     { TokenSep _ }
     fst     { TokenFst _ }
     snd     { TokenSnd _ }
@@ -130,7 +131,21 @@ Def :: { [Option] -> Def 'Parsed}
   --     hour : UnitBase
   | class IDENT '(' Kind ')' ':' nl indent ClassMembers dedent
                            { \opts -> ClassDef (symString $2) ($4 opts) ($9 opts) }
+  -- Conditional statement, with any number of `elif` blocks and optionally
+  -- an `else` block. The guard is a Form (not an Expr), so that its colon is
+  -- not read as a type signature.
+  | if Form ':' nl indent BlockDefs dedent ElseBlocks
+                           { \opts -> let (elifs, els) = $8 opts
+                                      in IfDef (($2 opts, $6 opts) : elifs) els }
 --  | data IDENT ':' Kind '=' ConstructorList { \opts -> DataDef (symString $2) ($6 opts) ($4 opts) }
+
+ElseBlocks :: { [Option] -> ([(Expr, [Def 'Parsed])], [Def 'Parsed]) }
+  : elif Form ':' nl indent BlockDefs dedent ElseBlocks
+                           { \opts -> let (elifs, els) = $8 opts
+                                      in (($2 opts, $6 opts) : elifs, els) }
+  | else ':' nl indent BlockDefs dedent
+                           { \opts -> ([], $5 opts) }
+  | {- empty -}            { \_ -> ([], []) }
 
 ClassMembers :: { [Option] -> [(Identifier, Type 1)] }
   : nl ClassMembers                { $2 }
