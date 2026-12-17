@@ -59,6 +59,7 @@ buildTypes inScope defs = do
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
 typeCheckProgram imported = typeCheckProgram' (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
 
+typeCheckProgram' :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
 typeCheckProgram' gamma program = do
   (outcome, returnTy) <- checkBlock Nothing (Scope gamma []) program
   case (outcome, returnTy) of
