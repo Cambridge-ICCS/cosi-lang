@@ -10,6 +10,17 @@ import Lang.Syntax
 data TypeError
   -- Variable errors
   = VariableNotFound Identifier
+    -- A declared variable used where it is definitely (False) or possibly
+    -- (True) unassigned
+  | UnassignedVariable Identifier Bool
+  | VariableAlreadyDeclared Identifier
+
+  -- Statement errors
+    -- Branches of a conditional assign a variable at different types
+  | BranchTypeMismatch Identifier (Type 0) (Type 0)
+  | UnreachableStatement
+    -- Branches of a conditional expression synthesise different types
+  | ConditionalBranchMismatch (Type 0) (Type 0)
   
   -- Type checking errors
   | TypeMismatch { expected :: Type 0, actual :: Type 0 }
