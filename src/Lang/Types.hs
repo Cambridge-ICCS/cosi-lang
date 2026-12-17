@@ -111,6 +111,7 @@ checkStmt :: HasTypeConstructors => ReturnTy -> Scope -> Def 'Desugared -> Eithe
 -- Declaration of a variable, without assigning it (rule declare)
 checkStmt returnTy scope (Declare v ty) = do
   alreadyDeclared v scope
+  -- if not already declared then we can proceed
   (ty', _) <- synthKind ty
   ty'' <- normaliseType ty'
   -- Any existing binding of the name is shadowed by the declaration
