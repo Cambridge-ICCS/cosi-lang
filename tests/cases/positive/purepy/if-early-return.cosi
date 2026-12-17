@@ -1,0 +1,14 @@
+"""
+PurePy conformance: conditionals/early_return (rule if-else). A branch that
+returns does not contribute to the scope after the conditional, so `comp` is
+definitely assigned when control reaches the final return.
+"""
+def foo(smaller: bool) -> str:
+    comp: str
+    if smaller:
+        return "smaller"
+    else:
+        comp = "bigger"
+    return comp
+
+it = (foo(True), foo(False))

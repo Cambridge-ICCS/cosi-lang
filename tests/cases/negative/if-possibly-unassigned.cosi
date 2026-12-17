@@ -1,0 +1,11 @@
+"""
+`x` is assigned in only one branch, so it is possibly unassigned after the
+conditional (PurePy merges the branches' contexts), and cannot be used.
+"""
+def f(b: bool) -> int:
+    x: int
+    if b:
+        x = 1
+    return x
+
+it = f(True)

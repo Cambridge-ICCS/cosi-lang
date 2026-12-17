@@ -1,0 +1,7 @@
+"""
+PurePy conformance: if_exp (rule cond-syn). A conditional expression
+synthesises a type when both branches synthesise the same type.
+"""
+x: Float[Unit[m]] = 5.0
+positive: bool = True
+it = x if positive else (0.0 : Float[Unit[m]])

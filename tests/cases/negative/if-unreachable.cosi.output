@@ -1,0 +1,1 @@
+tests/cases/negative/if-unreachable.cosi:10:16: Unreachable statement: every path before it returns

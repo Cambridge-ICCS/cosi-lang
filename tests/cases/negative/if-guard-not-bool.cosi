@@ -1,0 +1,10 @@
+"""
+The guard of a conditional must be a boolean.
+"""
+x: float = 1.0
+y: float
+if x:
+    y = 2.0
+else:
+    y = 3.0
+it = y

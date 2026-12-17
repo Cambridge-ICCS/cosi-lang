@@ -1,0 +1,8 @@
+"""
+The branches of a conditional expression, with no type to check against,
+must synthesise the same type.
+"""
+x: Float[Unit[m]] = 5.0
+y: Float[Unit[s]] = 1.0
+positive: bool = True
+it = x if positive else y

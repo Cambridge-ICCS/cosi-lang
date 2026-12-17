@@ -1,6 +1,10 @@
 # 0.4.1 (unreleased work-in-progress)
 - Arrays: type `array[T]` (elements of any type, incl. nested arrays and units), literals `[a, b]`/`[]`, subscripting `xs[i]`
 - Array built-ins: `len`, `sum` (keeps units), `min`, `max`, `range(start, stop, step)`, `zeros(n)`, `ones(n)`, `fill(n, x)`
+- Conditional statements `if`/`elif`/`else`, at the top level and in function bodies, following PurePy's `if`/`if-else` rules: the branches' scopes are merged, so a variable declared before a conditional (`x : T`) is definitely assigned afterwards only if every branch that falls through assigns it, and using a possibly or definitely unassigned variable is an error. A branch that returns does not contribute to the scope afterwards, a function whose branches all return needs no final `return`, and statements after a conditional whose branches all return are rejected as unreachable. See `examples/conditionals.cosi`
+- Standalone declarations `x : T` are now statements checked by the type checker (rather than annotations attached to the next assignment): declaring a variable twice is an error
+- Conditional expressions `a if c else b` now also synthesise a type (when both branches have the same type), not just check against one
+- `elif` is now a keyword
 
 # 0.4.0 - cosi! (November 24, 2026)
 - Renamed to cosi (COde with Scientific Intent); source files now use the `.cosi` extension

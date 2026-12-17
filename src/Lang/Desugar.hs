@@ -17,14 +17,20 @@ import qualified Data.Map.Lazy as Map
 -- Desugarer state
 data ST = ST
     { next_var :: Integer
-      -- Stack of type annotations that have been found inline
+      -- Stack of the annotations of function parameters found in function
+      -- bodies, one map per nested function body being desugared
     , pendingAnnotations :: [Map.Map Identifier (Type 0)]
-      -- Stack of desugared defs, one list per nested function body being desugared
+      -- Stack of desugared defs, one list per nested block (function body or
+      -- branch of a conditional) being desugared
     , outputDefs :: [[Def 'Desugared]]
+      -- Parameters of the function whose body is being desugared, if
+      -- directly in its body (not in a nested block): an annotation of one
+      -- of these gives the parameter's type rather than declaring a variable
+    , currentParams :: [Identifier]
     }
 
 initState :: ST
-initState = ST 0 [Map.empty] [[]]
+initState = ST 0 [Map.empty] [[]] []
 
 -- Desugarer monad
 type Desugar = StateT ST (Either TypeError)
@@ -60,7 +66,8 @@ desugarDef (DataDef id cs ty)   = emitDefs [DataDef id cs ty]
 desugarDef (ImportDef spec)     = emitDefs [ImportDef spec]
 
 -- Class declarations are static, so only allowed at the top level (where the
--- output stack has a single frame: function bodies push further frames)
+-- output stack has a single frame: function bodies and the branches of
+-- conditionals push further frames)
 desugarDef (ClassDef name kind constrs) = do
   st <- get
   case outputDefs st of
@@ -68,23 +75,26 @@ desugarDef (ClassDef name kind constrs) = do
     _   -> lift $ Left $ WellFormednessError $ NestedClassDeclaration (map fst constrs)
 desugarDef (Return e)           = emitDefs [Return e]
 
-desugarDef (AnnDef id ty) =
-  -- Add the typing annotation of id (into the head stack)
-  modify $ \st ->
-    let (top, rest) = popStack (pendingAnnotations st)
-    in st { pendingAnnotations = Map.insert id ty top : rest }
+desugarDef (AnnDef id ty) = do
+  st <- get
+  if id `elem` currentParams st
+    -- The annotation of a parameter of the enclosing function: record it
+    -- (into the head stack) to resolve the parameter's type
+    then put $ st { pendingAnnotations =
+                      let (top, rest) = popStack (pendingAnnotations st)
+                      in Map.insert id ty top : rest }
+    -- Otherwise a declaration of a variable, to be assigned later
+    else emitDefs [Declare id ty]
 
 desugarDef (FunDef id typeParams args returnTy body) = do
-  -- Push a new annotation map and defs list onto their stacks
-  modify $ \st -> st { pendingAnnotations = Map.empty : pendingAnnotations st
-                     , outputDefs = [] : outputDefs st }
-  -- Desugar the body
-  traverse_ desugarDef body
-  -- Pop the body's desugared defs and annotations off their stacks
+  -- Push a new annotation map onto its stack, and desugar the body as a block
+  -- in which annotations of the function's parameters are recognised
+  modify $ \st -> st { pendingAnnotations = Map.empty : pendingAnnotations st }
+  body' <- desugarBlock (map fst args) body
+  -- Pop the body's parameter annotations off their stack
   st <- get
-  let (body', outputRest)          = popStack (outputDefs st)
-      (headAnnotations, annotationsRest) = popStack (pendingAnnotations st)
-  put (st { outputDefs = outputRest, pendingAnnotations = annotationsRest })
+  let (headAnnotations, annotationsRest) = popStack (pendingAnnotations st)
+  put (st { pendingAnnotations = annotationsRest })
   -- Resolve the types into the parameters
   typedParams <- lift $ resolveFunctionParameterTypes args headAnnotations
   -- Occurrences of a declared type parameter's name in the parameter/return
@@ -94,9 +104,29 @@ desugarDef (FunDef id typeParams args returnTy body) = do
       returnTy'     = fmap (markTypeVars typeParams) returnTy
   emitDefs [FunDefElaborated id typeParams typedParams' returnTy' body']
 
-desugarDef (ValDef lhs e) = do
-    lhs' <- applyPendingAnnotation lhs
-    desugarVal lhs' e
+-- Each branch of a conditional is desugared as a block of its own, in which
+-- annotations declare variables (even of the names of parameters)
+desugarDef (IfDef branches els) = do
+  branches' <- mapM (\(guard, body) -> (,) guard <$> desugarBlock [] body) branches
+  els'      <- desugarBlock [] els
+  emitDefs [IfDef branches' els']
+
+desugarDef (ValDef lhs e) = desugarVal lhs e
+
+-- | Desugar a block of definitions (a function body or a branch), given the
+-- names of the parameters whose annotations it may contain, returning the
+-- desugared block
+desugarBlock :: [Identifier] -> [Def 'Parsed] -> Desugar [Def 'Desugared]
+desugarBlock params body = do
+  -- Push a new defs list onto its stack
+  outerParams <- gets currentParams
+  modify $ \st -> st { outputDefs = [] : outputDefs st, currentParams = params }
+  traverse_ desugarDef body
+  -- Pop the block's desugared defs off the stack
+  st <- get
+  let (body', outputRest) = popStack (outputDefs st)
+  put (st { outputDefs = outputRest, currentParams = outerParams })
+  return body'
 
 -- | Resolve the declared types of a function's parameters before lowering its
 -- body to a lambda expression. Parameters can come with their type or have
@@ -113,23 +143,6 @@ resolveFunctionParameterTypes args annotations = mapM fillIn args
         case Map.lookup param_var annotations of
           Nothing  -> Right (param_var, ty)
           Just ty' -> Left $ WellFormednessError $ DuplicateParameterAnnotation param_var
-
-applyPendingAnnotation :: Lhs 'Parsed -> Desugar (Lhs 'Parsed)
-applyPendingAnnotation lhs = do
-    st <- get
-    let (top, rest) = popStack (pendingAnnotations st)
-        (lhs', annotations) = applyAnnotation top lhs
-    put $ st { pendingAnnotations = annotations : rest }
-    return lhs'
-
--- | Apply and consume a preceding standalone annotation when the binding has
--- no inline annotation. Inline annotations remain authoritative.
-applyAnnotation :: Map.Map Identifier (Type 0) -> Lhs 'Parsed -> (Lhs 'Parsed, Map.Map Identifier (Type 0))
-applyAnnotation annotations lhs@(VarLhs id Nothing) =
-    case Map.lookup id annotations of
-        Just ty -> (VarLhs id (Just ty), Map.delete id annotations)
-        Nothing -> (lhs, annotations)
-applyAnnotation annotations lhs = (lhs, annotations)
 
 -- (a, (b1, b2)) = c
 -- %0 = c

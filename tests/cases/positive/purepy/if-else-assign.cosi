@@ -1,0 +1,14 @@
+"""
+PurePy conformance: declare_then_assign_branches (rules declare, assign,
+if-else). A variable declared before a conditional and assigned in both
+branches is definitely assigned after it.
+"""
+def f(b: bool) -> str:
+    s: str
+    if b:
+        s = "yes"
+    else:
+        s = "no"
+    return s
+
+it = (f(True), f(False))

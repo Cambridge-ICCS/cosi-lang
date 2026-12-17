@@ -1,0 +1,1 @@
+tests/cases/negative/if-guard-not-bool.cosi:6:4: Expecting boolean type but got Float[{Base}][1]

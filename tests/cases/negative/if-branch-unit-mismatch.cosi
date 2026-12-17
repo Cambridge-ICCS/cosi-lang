@@ -1,0 +1,12 @@
+"""
+Branches bind a variable at different units, so there is no single type
+for it after the conditional.
+"""
+def f(metric: bool):
+    if metric:
+        d = (1.0 : Float[Unit[m]])
+    else:
+        d = (3.0 : Float[Unit[s]])
+    return d
+
+it = f(True)

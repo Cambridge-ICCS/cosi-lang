@@ -168,35 +168,63 @@ interpretWith env0 opts program =
       Left _   -> (env, v)
 
 
+-- | The result of executing statements: control either falls through, with
+-- the environment built so far, or a `return` produced a value
+data Flow = Continue Env | Returned Env Value
+
 -- Interpret the definitions, including building an environment
 -- for the rest of the program
 interpretDefs :: Env -> [Option] -> Program 'Desugared -> (Env, Value)
+interpretDefs env opts defs =
+  case execDefs env opts defs of
+    Continue env'   -> (env', ValExpr (Con "None" []))
+    Returned env' v -> (env', v)
 
-interpretDefs env opts ((ValDef (VarLhs id _) e):defs) =
+-- | Execute a block of statements in sequence, stopping at a `return`
+execDefs :: Env -> [Option] -> [Def 'Desugared] -> Flow
+execDefs env _ [] = Continue env
+execDefs env opts (def:defs) =
+  case execDef env opts def of
+    Continue env' -> execDefs env' opts defs
+    returned      -> returned
+
+execDef :: Env -> [Option] -> Def 'Desugared -> Flow
+execDef env opts (ValDef (VarLhs id _) e) =
   case bigStep env opts e of
-    Right v -> interpretDefs (bindHere id v env) opts defs
+    Right v -> Continue (bindHere id v env)
     Left err -> error err
 
-interpretDefs env opts ((FunDefElaborated id _typeParams params _ body):defs) =
+execDef env opts (FunDefElaborated id _typeParams params _ body) =
   -- Make a closure capturing the environment and proceed
   -- (type parameters are erased at runtime: type application only affects
   -- typechecking, not evaluation)
-  let env' = bindHere id (VClosure (map fst params) body env) env
-  in interpretDefs env' opts defs
+  Continue (bindHere id (VClosure (map fst params) body env) env)
 
 -- Return expression
-interpretDefs env opts ((Return e):defs) =
+execDef env opts (Return e) =
   case bigStep env opts e of
-    Right v -> (env, v)
+    Right v -> Returned env v
     Left err -> error err
 
--- TODO: work out what handling we need here
-interpretDefs env opts (TypeDef{}:defs)   = interpretDefs env opts defs
-interpretDefs env opts (DataDef{}:defs)   = interpretDefs env opts defs
-interpretDefs env opts (ImportDef{}:defs) = interpretDefs env opts defs
-interpretDefs env opts (ClassDef{}:defs)  = interpretDefs env opts defs
+-- Conditional: run the block of the first guard that holds, else the else
+-- block. Blocks are not scopes of their own: what they assign stays bound.
+execDef env opts (IfDef branches els) = go branches
+  where
+    go [] = execDefs env opts els
+    go ((guard, block):rest) =
+      case bigStep env opts guard of
+        Right (ValExpr (Con "True" []))  -> execDefs env opts block
+        Right (ValExpr (Con "False" [])) -> go rest
+        Right _  -> error "Condition expects a boolean"
+        Left err -> error err
 
-interpretDefs env opts [] = (env, ValExpr (Con "None" []))
+-- Declarations only matter for typechecking
+execDef env _ Declare{}   = Continue env
+-- TODO: work out what handling we need here
+execDef env _ TypeDef{}   = Continue env
+execDef env _ DataDef{}   = Continue env
+execDef env _ ImportDef{} = Continue env
+execDef env _ ClassDef{}  = Continue env
 
 -- **************************************
 -- ** Interpreter for expressions

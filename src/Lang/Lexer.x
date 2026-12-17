@@ -68,6 +68,7 @@ tokens :-
   lambda                        { \p s -> TokenLambda p }
   if                            { \p s -> TokenIf p }
   else                          { \p s -> TokenElse p }
+  elif                          { \p s -> TokenElif p }
   and                           { \p s -> TokenAnd p }
   or                            { \p s -> TokenOr p }
   not                           { \p s -> TokenNot p }
@@ -109,6 +110,7 @@ data Token
   | TokenLambda   AlexPosn
   | TokenIf       AlexPosn
   | TokenElse     AlexPosn
+  | TokenElif     AlexPosn
   | TokenSym      AlexPosn String
   | TokenTyVar    AlexPosn String
   | TokenZero     AlexPosn
@@ -179,11 +181,20 @@ layout tokens = go [] tokens [] 0
           let (next, _) = nextNonNL ts
               lineHeader = isBlockHeader line
               nextColumn = maybe 0 (snd . getPos) next
-              newline = if (not (null stack) && parenDepth == 0)
+              (popped, remaining) = span (> nextColumn) stack
+              newline = if ((not (null stack) && parenDepth == 0)
                            || lineHeader || lineStartsImport line
+                           -- an `if` statement is a new statement even at
+                           -- the top level (where statements are otherwise
+                           -- juxtaposed), which keeps it apart from a
+                           -- conditional expression ending the line before
+                           || (parenDepth == 0 && maybe False startsIfStatement next))
+                           -- `else`/`elif` continue the `if` statement whose
+                           -- block has just closed, so are not separated
+                           -- from it
+                           && not (not (null popped) && maybe False continuesIf next)
                         then [t]
                         else []
-              (popped, remaining) = span (> nextColumn) stack
               (emitted, stack')
                 -- indentation is ignored inside parentheses
                 | parenDepth /= 0 = (newline, stack)
@@ -204,12 +215,26 @@ layout tokens = go [] tokens [] 0
     lineColumn [] = 0
     lineColumn (t:_) = snd (getPos t)
 
-    isBlockHeader line = any isBlockKeyword line && any isColon line
+    -- def and class headers, and the headers of if/elif/else statements
+    -- (which start with their keyword and end in a colon; a conditional
+    -- expression never starts a line, nor ends in a colon)
+    isBlockHeader line = (any isBlockKeyword line && any isColon line)
+                      || (startsConditional line && endsInColon line)
     isBlockKeyword (TokenDef _)   = True
     isBlockKeyword (TokenClass _) = True
     isBlockKeyword _ = False
     isColon (TokenSig _) = True
     isColon _ = False
+
+    startsConditional (t:_) = startsIfStatement t || continuesIf t
+    startsConditional []    = False
+    endsInColon line = not (null line) && isColon (last line)
+
+    startsIfStatement (TokenIf _) = True
+    startsIfStatement _           = False
+    continuesIf (TokenElif _) = True
+    continuesIf (TokenElse _) = True
+    continuesIf _             = False
 
     parenthesisDepth (TokenLParen _) = 1
     parenthesisDepth (TokenRParen _) = -1
