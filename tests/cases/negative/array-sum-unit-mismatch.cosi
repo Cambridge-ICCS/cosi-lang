@@ -1,0 +1,4 @@
+# The sum of an array of lengths is a length, so it is not a time
+a : Float[Unit[m]] = 1.5
+b : Float[Unit[m]] = 2.0
+it : Float[Unit[s]] = sum([a, b])

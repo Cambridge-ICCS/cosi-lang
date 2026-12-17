@@ -29,7 +29,7 @@ import Data.List (isPrefixOf, nubBy, intercalate)
 import Data.Function (on)
 
 banner :: String
-banner = "cosi v0.4.0 - Code with Scientific Intent"
+banner = "cosi v0.4.1 - Code with Scientific Intent"
 
 -- | Resolve a source file name, allowing the @.cosi@ extension to be omitted:
 -- if @fname@ does not exist but @fname.cosi@ does, use the latter.

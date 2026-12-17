@@ -24,8 +24,8 @@ substituteExpr (Var y) (x, e')
 substituteExpr (App e1 es) s =
   App (substituteExpr e1 s) (map (`substituteExpr` s) es)
 
-substituteExpr (TyIndex e tys) s =
-  TyIndex (substituteExpr e s) tys
+substituteExpr (Index e es) s =
+  Index (substituteExpr e s) (map (`substituteExpr` s) es) -- Need to map because the indices can be expressions themselves
 
 substituteExpr (Abs [] e) s = Abs [] (substituteExpr e s)
 substituteExpr (Abs ((x, mt):params) e) s =
@@ -79,6 +79,9 @@ substituteExpr (Con c es) s =
 
 substituteExpr (Cond e1 e2 e3) s =
   Cond (substituteExpr e1 s) (substituteExpr e2 s) (substituteExpr e3 s)
+
+substituteExpr (ArrayLit es) s =
+  ArrayLit (map (`substituteExpr` s) es)
 
 -- substitute_binding x e (y,e') substitutes e' into e for y,
 -- but assumes e has just had binder x introduced

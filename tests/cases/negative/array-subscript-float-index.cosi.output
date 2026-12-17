@@ -1,0 +1,2 @@
+tests/cases/negative/array-subscript-float-index.cosi:3:9: Expecting Float type.
+Trying to check at Integer[{Base}][1] but got type Float[{Base}][1]

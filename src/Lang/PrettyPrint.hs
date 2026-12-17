@@ -35,8 +35,7 @@ instance PrettyPrint Expr where
     pprint (Var var) = var
     pprint (Sig e t) = bracket_pprint e ++ " : " ++ pprint t
     pprint (Cast t)  = "cast " ++ pprint t
-    -- Poly
-    pprint (TyIndex e tys) = pprint e ++ "[" ++ intercalate ", " (map pprint tys) ++ "]"
+    pprint (Index e es) = pprint e ++ "[" ++ intercalate ", " (map pprint es) ++ "]"
     -- ML
     pprint (Let x e1 e2) = "let " ++ x ++ " = " ++ pprint e1 ++ " in " ++ pprint e2
     -- PCF expressions
@@ -68,6 +67,8 @@ instance PrettyPrint Expr where
     pprint (Con c []) = c
     pprint (Con c es) =
       c ++ "(" ++ concat (map (\e -> pprint e ++ ", ") es) ++ ")"
+    pprint (ArrayLit es) =
+      "[" ++ intercalate ", " (map pprint es) ++ "]"
 
 instance PrettyPrint BinOp where
   pprint op =

@@ -1,0 +1,3 @@
+# Only arrays and polymorphic functions can be indexed with [...]
+x = 5.0
+it = x[0]

@@ -1,0 +1,11 @@
+"""
+Type application with unit types written using `/` and `^`. The type
+inside `[...]` is parsed as an expression and converted back with
+exprToType, so it must agree with the same type written in a signature.
+"""
+def id[T](x : T) -> T:
+  return x
+
+g : Float[Unit[m / s^2]] = 9.8
+
+it = id[Float[Unit[m / s^2]]](g)
