@@ -1,0 +1,3 @@
+# An array index must be an int, not a float
+xs = range(0, 10, 2)
+it = xs[1.5]

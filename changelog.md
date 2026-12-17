@@ -1,3 +1,7 @@
+# 0.4.1 (unreleased work-in-progress)
+- Arrays: type `array[T]` (elements of any type, incl. nested arrays and units), literals `[a, b]`/`[]`, subscripting `xs[i]`
+- Array built-ins: `len`, `sum` (keeps units), `min`, `max`, `range(start, stop, step)`, `zeros(n)`, `ones(n)`, `fill(n, x)`
+
 # 0.4.0 - cosi! (November 24, 2026)
 - Renamed to cosi (COde with Scientific Intent); source files now use the `.cosi` extension
 - Single `cosi` executable: `cosi` starts the REPL, `cosi file` runs a file, `cosi -i file` loads a file into the REPL (the `.cosi` extension may be omitted)

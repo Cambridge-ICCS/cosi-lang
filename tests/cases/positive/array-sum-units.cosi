@@ -1,0 +1,4 @@
+# Summing an array of lengths gives a length: the unit is kept
+a : Float[Unit[m]] = 1.5
+b : Float[Unit[m]] = 2.0
+it : Float[Unit[m]] = sum([a, b])

@@ -1,0 +1,2 @@
+tests/cases/negative/poly-type-app-unit-mismatch.cosi:6:25: Expecting descriptor `m` but got `s^-1 * m`
+Trying to check at Float[{UoM}][Unit[m]] but got type Float[{UoM}][Unit[s^-1 * m]]

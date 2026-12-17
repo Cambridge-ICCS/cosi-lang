@@ -1,0 +1,6 @@
+"""
+A single string is still not numeric. This has its own test because no
+addition happens for one element, so only the type checker can reject it.
+"""
+xs = ["a"]
+it = sum(xs)

@@ -1,0 +1,5 @@
+# A type application argument must be something that reads as a type
+def id[T](x : T) -> T:
+  return x
+
+it = id[sqrt(2.0)](5.0)

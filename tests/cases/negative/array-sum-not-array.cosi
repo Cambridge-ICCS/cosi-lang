@@ -1,0 +1,2 @@
+# sum takes an array, not a single number
+it = sum(5)
