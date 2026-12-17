@@ -66,13 +66,22 @@ extractDef InFunction (Return e) = ["return " ++ pyExpr e]
 extractDef _ (FunDef name _ params _ body) =
   ("def " ++ name ++ "(" ++ intercalate ", " (map fst params) ++ "):")
   : map ("    " ++) (orPass (concatMap (extractDef InFunction) body))
-  where orPass [] = ["pass"]
-        orPass ls = ls
+extractDef scope (IfDef ((guard, block):elifs) els) =
+  (("if " ++ pyExpr guard ++ ":") : indentBlock block)
+  ++ concat [ ("elif " ++ pyExpr g ++ ":") : indentBlock b | (g, b) <- elifs ]
+  ++ (if null els then [] else "else:" : indentBlock els)
+  where indentBlock b = map ("    " ++) (orPass (concatMap (extractDef scope) b))
+extractDef _ (IfDef [] els) = concatMap (extractDef TopLevel) els
 extractDef _ (AnnDef _ _)     = []
 extractDef _ (TypeDef _ _ _)  = []
 extractDef _ (DataDef _ _ _)  = []
 extractDef _ (ClassDef _ _ _) = []
 extractDef _ (ImportDef spec) = [extractImport spec]
+
+-- | A Python block must have at least one statement
+orPass :: [String] -> [String]
+orPass [] = ["pass"]
+orPass ls = ls
 
 -- | Assignment targets, mirroring the source: a plain variable, or a
 -- (possibly nested) pair, which becomes Python's native tuple unpacking.
