@@ -131,6 +131,14 @@ exprPos (MkLift p _ _)      = p
 exprPos (MkCon p _ _)       = p
 exprPos (MkCond p _ _ _)    = p
 
+-- | A source position for a statement, where one is to hand (for errors)
+defPos :: Def 'Desugared -> Maybe SrcPos
+defPos (ValDef _ e)            = exprPos e
+defPos (Return e)              = exprPos e
+defPos (IfDef ((g, _):_) _)    = exprPos g
+defPos _                       = Nothing
+
+
 -- | Position-agnostic pattern synonyms.
 -- In a pattern they match regardless of the stored position.
 -- As expressions they construct with Nothing as the position.

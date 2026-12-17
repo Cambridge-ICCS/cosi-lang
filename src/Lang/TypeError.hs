@@ -111,3 +111,13 @@ instance MonadAlt Maybe where
   Nothing <|> Nothing = Nothing
   Just x <|> _ = Just x
   _ <|> Just x = Just x
+
+-- | Annotate a type error with a source position if it isn't already annotated
+annotateWith :: Maybe SrcPos -> Either TypeError a -> Either TypeError a
+annotateWith (Just p) (Left err) | not (isLocated err) = Left (Located p err)
+annotateWith _ r = r
+
+isLocated :: TypeError -> Bool
+isLocated (Located _ _) = True
+isLocated _ = False
+

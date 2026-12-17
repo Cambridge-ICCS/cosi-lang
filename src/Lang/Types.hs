@@ -306,24 +306,8 @@ mergeScopes scope0 scopes = do
             go seen (y:ys) | y `Set.member` seen = go seen ys
                            | otherwise           = y : go (Set.insert y seen) ys
 
--- | A source position for a statement, where one is to hand (for errors)
-defPos :: Def 'Desugared -> Maybe SrcPos
-defPos (ValDef _ e)            = exprPos e
-defPos (Return e)              = exprPos e
-defPos (IfDef ((g, _):_) _)    = exprPos g
-defPos _                       = Nothing
-
 -- Represent contexts as lists
 type Context = [(Identifier, Type 0)]
-
--- | Annotate a type error with a source position if it isn't already annotated
-annotateWith :: Maybe SrcPos -> Either TypeError a -> Either TypeError a
-annotateWith (Just p) (Left err) | not (isLocated err) = Left (Located p err)
-annotateWith _ r = r
-
-isLocated :: TypeError -> Bool
-isLocated (Located _ _) = True
-isLocated _ = False
 
 {-
 
