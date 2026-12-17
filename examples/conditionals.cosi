@@ -1,0 +1,17 @@
+"""
+Conditional statements (if/elif/else), following PurePy's scoping rules:
+a variable declared before a conditional must be assigned in every branch
+that falls through before it can be used afterwards, and every branch must
+assign it at the declared type (here, with consistent units).
+"""
+def boundary_layer_thickness(laminar: bool, transitional: bool, x: Float[Unit[m]]) -> Float[Unit[m]]:
+    coefficient: Float[Unit[1]]
+    if laminar:
+        coefficient = 0.005
+    elif transitional:
+        coefficient = 0.01
+    else:
+        return 0.02 * x
+    return coefficient * x
+
+it = (boundary_layer_thickness(True, False, 2.0), boundary_layer_thickness(False, False, 2.0))
