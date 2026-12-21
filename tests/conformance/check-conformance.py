@@ -24,11 +24,11 @@ def report(heading: str, tests: set[str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Type-check the PurePy conformance suite with cosi, against the expected failures"
+        description="Type-check PurePy conformance suite with cosi against expected failures"
     )
     parser.add_argument("cosi", type=pathlib.Path, help="cosi executable")
     parser.add_argument(
-        "--update", action="store_true", help="record the failing tests as the expected failures"
+        "--update", action="store_true", help="record failing tests as expected failures"
     )
     args = parser.parse_args()
     type_checker = shlex.join([str(args.cosi.resolve()), "--check"])
@@ -38,11 +38,11 @@ def main() -> None:
         return
     expected = set(EXPECTED_FAILURES.read_text().splitlines())
     print()
-    report("Failed, expected to pass", failed - expected)
-    report("Passed, expected to fail", expected - failed)
+    report("Unexpected failures", failed - expected)
+    report("Unexpected passes", expected - failed)
     if failed != expected:
         sys.exit(1)
-    print(f"{len(expected)} expected failures, no others")
+    print(f"All {len(expected)} failures expected")
 
 
 if __name__ == "__main__":

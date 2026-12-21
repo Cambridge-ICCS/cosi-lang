@@ -109,7 +109,7 @@ runQuiet = runWith (\_ -> return ()) False
 runWith :: (String -> IO ()) -> Bool -> String -> IO RunResult
 runWith say report fname = first snd <$> loadWith say report fname
 
--- | As 'runWith', keeping the kind of load error
+-- | As 'runWith', keeping kind of load error
 loadWith :: (String -> IO ()) -> Bool -> String -> IO (Either (Maybe LoadErrorKind, String) LoadedModule)
 loadWith say report fname0 = do
   fname <- resolveSourceFile fname0

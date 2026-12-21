@@ -5,7 +5,7 @@
 - Standalone declarations `x : T` are now statements checked by the type checker (rather than annotations attached to the next assignment): declaring a variable twice is an error
 - Conditional expressions `a if c else b` now also synthesise a type (when both branches have the same type), not just check against one
 - `elif` is now a keyword
-- `cosi --check file` typechecks a file without running it, with the exit status of a PurePy type checker: 1 for a program outside the syntax, 3 for an ill-formed program
+- Type checking without running (`cosi --check file`), with exit status of PurePy type checker: 1 for program outside syntax, 3 for ill-formed program
 
 # 0.4.0 - cosi! (November 24, 2026)
 - Renamed to cosi (COde with Scientific Intent); source files now use the `.cosi` extension

@@ -12,7 +12,7 @@ helpMessage = unlines
   [ "Usage: cosi                          start the REPL"
   , "       cosi <filename>               run a file"
   , "       cosi -i <filename>            load a file into the REPL"
-  , "       cosi --check <filename>       typecheck a file without running it"
+  , "       cosi --check <filename>       typecheck file without running it"
   , "       cosi <filename> --extract-py [output.py]"
   , "                                     translate a file to Python"
   , "       cosi --help"
