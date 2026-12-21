@@ -1,6 +1,6 @@
 module Lang.Main where
 
-import Lang.Frontend    (banner, run, extractPy, LoadedModule(..))
+import Lang.Frontend    (banner, run, check, extractPy, LoadedModule(..))
 import Lang.PrettyPrint (pprint)
 import Lang.REPL        (repl)
 
@@ -12,6 +12,7 @@ helpMessage = unlines
   [ "Usage: cosi                          start the REPL"
   , "       cosi <filename>               run a file"
   , "       cosi -i <filename>            load a file into the REPL"
+  , "       cosi --check <filename>       typecheck a file without running it"
   , "       cosi <filename> --extract-py [output.py]"
   , "                                     translate a file to Python"
   , "       cosi --help"
@@ -29,6 +30,10 @@ main = do
     ("-i":_) -> do
       putStrLn "Usage: cosi -i <filename>"
       exitFailure
+    ["--check", fname] -> check fname >>= exitWith
+    ("--check":_) -> do
+      putStrLn "Usage: cosi --check <filename>"
+      exitWith (ExitFailure 2)
     -- `--extract-py` may appear anywhere among the arguments, e.g.
     -- `cosi --extract-py file.cosi` or `cosi file.cosi --extract-py`
     _ | "--extract-py" `elem` args ->

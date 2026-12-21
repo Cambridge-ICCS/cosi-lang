@@ -27,6 +27,7 @@ import Control.Monad.Trans.State.Strict (StateT, evalStateT, gets, modify)
 import qualified Data.Map as Map
 import Data.List (isPrefixOf, nubBy, intercalate)
 import Data.Function (on)
+import Data.Bifunctor (first)
 
 banner :: String
 banner = "cosi v0.4.1 - Code with Scientific Intent"
@@ -106,7 +107,11 @@ runQuiet = runWith (\_ -> return ()) False
 
 -- | 'run' parameterised by how to emit its messages.
 runWith :: (String -> IO ()) -> Bool -> String -> IO RunResult
-runWith say report fname0 = do
+runWith say report fname = first snd <$> loadWith say report fname
+
+-- | As 'runWith', keeping the kind of load error
+loadWith :: (String -> IO ()) -> Bool -> String -> IO (Either (Maybe LoadErrorKind, String) LoadedModule)
+loadWith say report fname0 = do
   fname <- resolveSourceFile fname0
   currentDir <- getCurrentDirectory
   let path = currentDir </> fname
@@ -118,7 +123,7 @@ runWith say report fname0 = do
                 = " (also tried `" <> (fname <.> sourceExtension) <> "`)"
             | otherwise = ""
       say $ "File `" <> fname <> "` (Full path:" <> path <> ") cannot be found" <> alsoTried <> "."
-      return $ Left "File not found"
+      return $ Left (Nothing, "File not found")
     else do
       when report $ say $ "Checking " <> fname <> " (Full path:" <> path <> ") ..."
       result <- runExceptT (evalStateT (loadModule [] fname) Map.empty)
@@ -130,12 +135,20 @@ runWith say report fname0 = do
             LoadNotWellFormed -> failure "Not well-formed."
             LoadNotWellTyped  -> failure "Not well-typed."
             LoadImportError   -> failure "Import error."
-          return $ Left msg
+          return $ Left (Just kind, msg)
         Right m -> do
           say $ ansi_bold <> ansi_green
             <> "Well-typed " <> ansi_reset
             <> ansi_bold <> "as " <> ansi_reset <> pprint (moduleType m)
           return $ Right m
+
+-- | Parse and typecheck file without evaluating it; exit status as for PurePy type checker
+check :: String -> IO ExitCode
+check fname = either (status . fst) (const ExitSuccess) <$> loadWith putStrLn False fname
+  where
+    status Nothing               = ExitFailure 2
+    status (Just LoadParseError) = ExitFailure 1
+    status (Just _)              = ExitFailure 3
 
 -- * Modules
 
