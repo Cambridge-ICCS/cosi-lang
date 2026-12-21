@@ -98,20 +98,16 @@ type RunResult = Either String LoadedModule
 -- printing a (coloured) summary of the outcome to stdout. If @report@ is set,
 -- also announce which file is being checked.
 run :: Bool -> String -> IO RunResult
-run = runWith putStrLn
+run report fname = first snd <$> runWith putStrLn report fname
 
 -- | As 'run', but print nothing: errors are only returned. Used by the test
 -- suite, where the golden-file comparison reports the outcome instead.
 runQuiet :: String -> IO RunResult
-runQuiet = runWith (\_ -> return ()) False
+runQuiet fname = first snd <$> runWith (\_ -> return ()) False fname
 
--- | 'run' parameterised by how to emit its messages.
-runWith :: (String -> IO ()) -> Bool -> String -> IO RunResult
-runWith say report fname = first snd <$> loadWith say report fname
-
--- | As 'runWith', keeping kind of load error
-loadWith :: (String -> IO ()) -> Bool -> String -> IO (Either (Maybe LoadErrorKind, String) LoadedModule)
-loadWith say report fname0 = do
+-- | 'run' parameterised by how to emit messages
+runWith :: (String -> IO ()) -> Bool -> String -> IO (Either (Maybe LoadErrorKind, String) LoadedModule)
+runWith say report fname0 = do
   fname <- resolveSourceFile fname0
   currentDir <- getCurrentDirectory
   let path = currentDir </> fname
@@ -144,7 +140,7 @@ loadWith say report fname0 = do
 
 -- | Parse and typecheck file without evaluating; exit status as for PurePy type checker
 check :: String -> IO ExitCode
-check fname = either (status . fst) (const ExitSuccess) <$> loadWith putStrLn False fname
+check fname = either (status . fst) (const ExitSuccess) <$> runWith putStrLn False fname
   where
     status Nothing               = ExitFailure 2
     status (Just LoadParseError) = ExitFailure 1
