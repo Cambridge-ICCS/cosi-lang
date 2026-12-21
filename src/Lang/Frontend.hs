@@ -142,7 +142,7 @@ loadWith say report fname0 = do
             <> ansi_bold <> "as " <> ansi_reset <> pprint (moduleType m)
           return $ Right m
 
--- | Parse and typecheck file without evaluating it; exit status as for PurePy type checker
+-- | Parse and typecheck file without evaluating; exit status as for PurePy type checker
 check :: String -> IO ExitCode
 check fname = either (status . fst) (const ExitSuccess) <$> loadWith putStrLn False fname
   where
