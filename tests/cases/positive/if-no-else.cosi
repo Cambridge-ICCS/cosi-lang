@@ -1,0 +1,17 @@
+"""
+An `if` without an `else` (rule if): the missing branch falls through, so a
+variable assigned before the conditional, and reassigned in it, keeps its
+type. Also an inferred return type, from the first `return`.
+"""
+def clamp(x: float, negative: bool):
+    if negative:
+        return 0.0
+    return x
+
+def absolute(x: float, negative: bool) -> float:
+    y = x
+    if negative:
+        y = 0.0 - x
+    return y
+
+it = (clamp(2.5, True), absolute(1.5, True))

@@ -1,0 +1,1 @@
+tests/cases/negative/if-possibly-unassigned.cosi:9:12: Variable `x` is possibly unassigned here (it is not assigned on every path to here)

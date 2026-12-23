@@ -1,0 +1,8 @@
+"""
+PurePy conformance: typing-rejects/declare_twice. A variable can be declared
+only once in a scope.
+"""
+x: int
+x: int
+x = 1
+it = x

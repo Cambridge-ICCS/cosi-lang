@@ -1,0 +1,1 @@
+tests/cases/negative/if-branch-local-escape.cosi:10:12: Variable `z` is possibly unassigned here (it is not assigned on every path to here)

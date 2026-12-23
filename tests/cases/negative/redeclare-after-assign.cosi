@@ -1,0 +1,9 @@
+"""
+A variable bound by an (inferred) assignment cannot then be declared.
+"""
+def f() -> float:
+    y = 1.0
+    y: float = 2.0
+    return y
+
+it = f()

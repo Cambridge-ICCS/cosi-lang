@@ -1,0 +1,18 @@
+"""
+Conditionals with units of measure: each branch must produce the declared
+unit, so the result after the conditional has a known unit.
+"""
+def drag_coefficient(turbulent: bool) -> Float[Unit[1]]:
+    c: Float[Unit[1]]
+    if turbulent:
+        c = 0.47
+    else:
+        c = 0.1
+    return c
+
+def drag(v: Float[Unit[m / s]], turbulent: bool) -> Float[Unit[kg * m / s^2]]:
+    rho: Float[Unit[kg / m^3]] = 1.2
+    area: Float[Unit[m^2]] = 0.5
+    return 0.5 * rho * v * v * area * drag_coefficient(turbulent)
+
+it = drag(10.0, True)

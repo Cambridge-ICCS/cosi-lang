@@ -1,0 +1,6 @@
+# An imported name is bound by the module's scope, so it cannot be
+# redeclared (as in PurePy: typing-rejects/import_redeclared)
+from _neg_lib import *
+
+speed : Float[Unit[m/s]] = 1.0
+it = speed

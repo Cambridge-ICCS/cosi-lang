@@ -1,0 +1,1 @@
+tests/cases/negative/purepy/redeclaration-branch.cosi:9:18: Variable `y` is already declared (or otherwise bound) in this scope

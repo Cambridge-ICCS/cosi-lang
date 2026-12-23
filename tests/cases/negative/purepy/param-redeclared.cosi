@@ -1,0 +1,9 @@
+"""
+PurePy conformance: typing-rejects/param_redeclared. A parameter cannot be
+declared again in the function's body.
+"""
+def f(x: int) -> int:
+    x: int
+    return x
+
+it = f(3)

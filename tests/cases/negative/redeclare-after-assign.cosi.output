@@ -1,0 +1,1 @@
+tests/cases/negative/redeclare-after-assign.cosi:6:16: Variable `y` is already declared (or otherwise bound) in this scope

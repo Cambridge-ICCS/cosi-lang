@@ -17,6 +17,7 @@ import Lang.TypeError
 import Data.List (intercalate)
 import Control.Monad (foldM)
 import qualified Data.Map as Map
+import qualified Data.Set as Set
 
 import Data.Maybe (isJust)
 import Data.Either (isRight)
@@ -49,95 +50,285 @@ buildTypes inScope defs = do
 
 -- Infer the type of an entire program, given the typing context of anything
 -- it imports
+--
+-- Statements are checked following PurePy's statement judgement: each
+-- statement has a static outcome ('Outcome'), either falling through to the
+-- next statement with an updated scope, or definitely returning. The scope
+-- tracks, for each variable, whether it is definitely assigned, or has been
+-- declared (`x : T`) but is definitely or possibly unassigned.
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram imported = typeCheckProgram' [] (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
+typeCheckProgram imported = typeCheckProgram' imported (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
+
+-- | Type check a program given the names it imports, in a context of those
+-- and the built-ins. As in PurePy, the imported names are bound by the
+-- module's scope, so cannot be redeclared, whereas a built-in is not bound by
+-- the module, so a declaration may shadow it.
+typeCheckProgram' :: HasTypeConstructors => Context -> Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
+typeCheckProgram' imported gamma program = do
+  let scope0 = Scope { vars      = [ (x, (ty, Assigned)) | (x, ty) <- firstOccurrences gamma ]
+                     , boundHere = Map.fromList [ (x, Imported) | (x, _) <- imported ] }
+  (outcome, returnTy) <- checkBlock Nothing scope0 program
+  case (outcome, returnTy) of
+    -- A top-level `return` gives the program's type
+    (Returns scope, Just ty) -> return (assignedContext scope, ty)
+    -- Falling through: fall back to `it`, else Unit
+    (Falls scope, Nothing) ->
+      case lookup "it" (assignedContext scope) of
+        Just ty -> return (assignedContext scope, ty)
+        Nothing -> return (assignedContext scope, tyCon0 "Unit")
+    -- Some, but not all, paths through the program return
+    (_, Just ty) -> Left $ TypeMismatch { expected = ty, actual = tyCon0 "Unit" }
+    (Returns scope, Nothing) -> return (assignedContext scope, tyCon0 "Unit")
+
+-- | Whether a variable in scope is assigned: definitely, or (when it has been
+-- declared) definitely not, or only on some paths to the current statement.
+-- With a type, these are PurePy's context entries τ, DU τ and PU τ.
+data Assignment = Assigned | DefinitelyUnassigned | PossiblyUnassigned
+  deriving (Eq, Show)
+
+-- | How a name came to be bound by the scope that binds it
+data Binder = Imported | Parameter | Local
+  deriving (Eq, Show)
+
+-- | The variables in scope at a statement, and the names bound by the scope
+-- itself (the body of the enclosing function, or the module)
+data Scope = Scope
+  { -- Each variable in scope, at most once, with its type and whether it is
+    -- assigned. This is path-sensitive: the branches of a conditional each
+    -- start from the scope before it, and are merged afterwards.
+    vars      :: [(Identifier, (Type 0, Assignment))]
+    -- The names bound by this scope so far, on any path (including the other
+    -- branches of an enclosing conditional): its imports or parameters, and
+    -- the names it declares, assigns or defines. This only grows, and a
+    -- declaration cannot rebind these names.
+  , boundHere :: Map.Map Identifier Binder
+  }
+
+-- A simple context maps vars to types (i.e., filters out assignment info)
+type Context = [(Identifier, Type 0)]
+
+-- | The assigned variables of a scope, as a context for checking expressions
+assignedContext :: Scope -> Context
+assignedContext scope = [ (x, ty) | (x, (ty, Assigned)) <- vars scope ]
+
+-- | Bind a variable in a scope, shadowing any existing binding of it
+bindVar :: Identifier -> Type 0 -> Assignment -> Scope -> Scope
+bindVar v ty a scope =
+  scope { vars      = (v, (ty, a)) : filter ((/= v) . fst) (vars scope)
+        , boundHere = Map.insertWith (\_new old -> old) v Local (boundHere scope) }
+
+-- | Keep only the first binding of each name in a context (the one that
+-- 'lookup' finds)
+firstOccurrences :: [(Identifier, a)] -> [(Identifier, a)]
+firstOccurrences = go Set.empty
+  where go _ [] = []
+        go seen ((x, a):rest)
+          | x `Set.member` seen = go seen rest
+          | otherwise           = (x, a) : go (Set.insert x seen) rest
+
+-- | The scope that a statement's outcome leaves
+outcomeScope :: Outcome -> Scope
+outcomeScope (Falls scope)   = scope
+outcomeScope (Returns scope) = scope
+
+-- | Static outcome of a statement: control either falls through to the next
+-- statement, with the scope after the statement, or definitely returns (with
+-- the scope at the `return`, which matters only at the top level)
+data Outcome = Falls Scope | Returns Scope
+
+-- | The type that `return` statements check against: the declared return type
+-- of the enclosing function, or else the type synthesised for the first
+-- `return` (Nothing until one is seen)
+type ReturnTy = Maybe (Type 0)
+
+-- | Check a block of statements in sequence (rule seq)
+checkBlock :: HasTypeConstructors => ReturnTy -> Scope -> [Def 'Desugared] -> Either TypeError (Outcome, ReturnTy)
+checkBlock returnTy scope [] = return (Falls scope, returnTy)
+checkBlock returnTy scope (def:defs) = do
+  (outcome, returnTy') <- checkStmt returnTy scope def
+  case (outcome, defs) of
+    (Falls scope', _)  -> checkBlock returnTy' scope' defs
+    (Returns _, [])    -> return (outcome, returnTy')
+    -- Statements after one that definitely returns can never run
+    (Returns _, def':_) -> Left $ maybe id Located (defPos def') UnreachableStatement
+
+-- | Check a single statement, giving its static outcome
+checkStmt :: HasTypeConstructors => ReturnTy -> Scope -> Def 'Desugared -> Either TypeError (Outcome, ReturnTy)
+
+-- Declaration of a variable, without assigning it (rule declare)
+checkStmt returnTy scope (Declare v ty) = do
+  alreadyDeclared v scope
+  (ty', _) <- synthKind ty
+  ty'' <- normaliseType ty'
+  -- Any existing binding of the name (from an enclosing scope) is shadowed
+  return (Falls (bindVar v ty'' DefinitelyUnassigned scope), returnTy)
+
+-- Definition with a type signature (rule declare-assign)
+checkStmt returnTy scope (ValDef (VarLhs v (Just ty)) e) = do
+  annotateWith (exprPos e) (alreadyDeclared v scope)
+  -- Synthesise the kind (which will elaborate the type)
+  (ty', _) <- synthKind ty
+  -- Normalise the type (helps with equality and coherence); this can
+  -- fail (e.g. descriptor conflicts) so locate errors at the definition
+  ty'' <- annotateWith (exprPos e) (normaliseType ty')
+  ()   <- inScope scope $ check (assignedContext scope) e ty''
+  return (Falls (bindVar v ty'' Assigned scope), returnTy)
+
+-- Definition without a type signature: either the assignment of a
+-- declared variable (rule assign), or (as a cosi extension) a definition
+-- whose type is inferred
+checkStmt returnTy scope (ValDef (VarLhs v Nothing) e) =
+  case lookup v (vars scope) of
+    Just (ty, a) | a /= Assigned -> do
+      ()  <- inScope scope $ check (assignedContext scope) e ty
+      return (Falls (bindVar v ty Assigned scope), returnTy)
+    _ -> do
+      ty <- inScope scope $ synth (assignedContext scope) e
+      return (Falls (bindVar v ty Assigned scope), returnTy)
+
+-- Function definition
+checkStmt returnTy scope (FunDefElaborated v typeParams params optionalReturnTy body) = do
+  params' <- traverse elaborateParameter params
+  elaboratedReturnTy <-
+     case optionalReturnTy of
+      Nothing -> return Nothing
+      Just ty -> Just <$> checkKind ty type0
+  -- The body is a new scope, binding the parameters, which sees the variables
+  -- of the enclosing scope (those not assigned yet remain unassigned in the
+  -- body, since a function closes over the values in scope at its definition)
+  let paramNames = map fst params'
+      bodyScope  = Scope
+        { vars      = [ (x, (ty, Assigned)) | (x, ty) <- params' ]
+                      ++ filter ((`notElem` paramNames) . fst) (vars scope)
+        , boundHere = Map.fromList [ (x, Parameter) | x <- paramNames ] }
+  (outcome, bodyReturnTy) <- checkBlock elaboratedReturnTy bodyScope body
+  resultType <-
+    case (outcome, bodyReturnTy) of
+      (Returns _, Just ty) -> return ty
+      -- Fell through without a `return`, and has no declared return type:
+      -- it's Unit (must not fall back to an enclosing `it`)
+      (Falls _, Nothing)   -> return (tyCon0 "Unit")
+      -- Fell through (on some path), but declares (or elsewhere returns)
+      -- a type: that's a type error, not a silent Unit
+      (Falls _, Just ty)   -> Left $ TypeMismatch { expected = ty, actual = tyCon0 "Unit" }
+      (Returns _, Nothing) -> return (tyCon0 "Unit")
+  -- Generalise over the function's declared type parameters
+  let funTy  = FunTy (map snd params') resultType
+      polyTy = foldr Forall funTy typeParams
+  return (Falls (bindVar v polyTy Assigned scope), returnTy)
   where
-    -- Type check a program
-    --   * First argument is a stack of optional return types for function blocks
-    --   * Second argument is type context
-    --   * Third is the program under checking
-    typeCheckProgram' :: HasTypeConstructors => [Maybe (Type 0)] -> Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-    -- Top level (not inside a function body): fall back to `it`, else Unit
-    typeCheckProgram' [] gamma [] =
-      case lookup "it" gamma of
-        Just ty -> return (gamma, ty)
-        Nothing -> return (gamma, tyCon0 "Unit")  -- Return unit type when no return statement
-
-    -- Function body fell through without a `return`, and has no declared
-    -- return type: it's Unit (must not fall back to an enclosing `it`)
-    typeCheckProgram' (Nothing : _) gamma [] =
-      return (gamma, tyCon0 "Unit")
-
-    -- Function body fell through without a `return`, but declares a return
-    -- type: that's a type error, not a silent Unit
-    typeCheckProgram' (Just ty : _) _gamma [] =
-      Left $ TypeMismatch { expected = ty, actual = tyCon0 "Unit" }
-
-    -- Definition with a type signature
-    typeCheckProgram' stack gamma ((ValDef (VarLhs v (Just ty)) e):defs) = do
-      -- Synthesise the kind (which will elaborate thet ype)
-      (ty', kind) <- synthKind ty
-      -- Normalise the type (helps with equality and coherence); this can
-      -- fail (e.g. descriptor conflicts) so locate errors at the definition
-      ty'' <- annotateWith (exprPos e) (normaliseType ty')
-      ()   <- check gamma e ty''
-      typeCheckProgram' stack ((v, ty'') : gamma) defs
-
-    -- Definition without a type signature
-    typeCheckProgram' stack gamma ((ValDef (VarLhs v Nothing) e):defs) =
-      case synth gamma e of
-        Right ty -> typeCheckProgram' stack ((v, ty) : gamma) defs
-        Left err -> Left err
-
-    -- Function definition
-    typeCheckProgram' stack gamma ((FunDefElaborated v typeParams params optionalReturnTy body):defs) = do
-      params' <- traverse elaborateParameter params
-      elaboratedReturnTy <-
-         case optionalReturnTy of
-          Nothing -> return Nothing
-          Just returnTy -> checkKind returnTy type0 >>= (return . Just)
-
-      (_, resultType) <- typeCheckProgram' (elaboratedReturnTy : stack) (params' ++ gamma) body
-      -- Generalise over the function's declared type parameters
-      let funTy = FunTy (map snd params') resultType
-          polyTy = foldr Forall funTy typeParams
-      -- rest of the program
-      typeCheckProgram' stack ((v, polyTy) : gamma) defs
-
-    typeCheckProgram' stack gamma ((Return e):defs) = do
-      case stack of
-        -- If the stack is empty or has no return type
-        -- then we must infer
-        ([] ; (Nothing:_)) -> do
-          ty <- synth gamma e
-          return (gamma, ty)
-
-        -- But if we have a type (which came from a signature on a function)
-        -- then use it for checking
-        (Just ty : stack) -> do
-          _ <- check gamma e ty
-          return (gamma, ty)
-
-    typeCheckProgram' stack gamma ((DataDef v constrs ty):defs) =
-      typeCheckProgram' stack gamma defs
-
-    typeCheckProgram' stack gamma (_:defs) = typeCheckProgram' stack gamma defs
-
     elaborateParameter (name, ty) = do
       ty' <- checkKind ty type0
       return (name, ty')
 
--- Represent contexts as lists
-type Context = [(Identifier, Type 0)]
+-- Return (rule return): if there is no type to check against yet, then we must
+-- infer, and later returns check against the inferred type
+checkStmt returnTy scope (Return e) =
+  case returnTy of
+    Nothing -> do
+      ty <- inScope scope $ synth (assignedContext scope) e
+      return (Returns scope, Just ty)
+    Just ty -> do
+      _ <- inScope scope $ check (assignedContext scope) e ty
+      return (Returns scope, Just ty)
 
--- | Annotate a type error with a source position if it isn't already annotated
-annotateWith :: Maybe SrcPos -> Either TypeError a -> Either TypeError a
-annotateWith (Just p) (Left err) | not (isLocated err) = Left (Located p err)
-annotateWith _ r = r
+-- Conditional (rules if, if-else): each guard is a boolean, and the outcomes
+-- of the branches are merged; with no `else`, the empty else block merges in
+-- the scope before the conditional
+checkStmt returnTy scope (IfDef branches els) = do
+  mapM_ (checkGuard . fst) branches
+  (outcomes, returnTy', bound) <- checkBranches returnTy (boundHere scope) (map snd branches ++ [els])
+  outcome <- annotateWith (defPos (IfDef branches els)) (mergeOutcomes scope outcomes)
+  -- The names bound by any branch stay bound in the enclosing scope
+  return (withBound bound outcome, returnTy')
+  where
+    checkGuard guard = do
+      ty <- inScope scope $ synth (assignedContext scope) guard
+      case isGradableBooleanType ty of
+        Just _  -> return ()
+        Nothing -> annotateWith (exprPos guard) (Left $ ExpectingBooleanType ty)
+    -- Check each branch from the scope before the conditional, threading
+    -- through the type that returns check against, and the names bound so
+    -- far (so that two branches cannot both declare a name)
+    checkBranches rt bound [] = return ([], rt, bound)
+    checkBranches rt bound (block:blocks) = do
+      (outcome, rt') <- checkBlock rt (scope { boundHere = bound }) block
+      (outcomes, rt'', bound') <- checkBranches rt' (boundHere (outcomeScope outcome)) blocks
+      return (outcome : outcomes, rt'', bound')
+    withBound bound (Falls s)   = Falls (s { boundHere = bound })
+    withBound bound (Returns s) = Returns (s { boundHere = bound })
 
-isLocated :: TypeError -> Bool
-isLocated (Located _ _) = True
-isLocated _ = False
+checkStmt returnTy scope _ = return (Falls scope, returnTy)
+
+-- | A variable may be declared only once in a scope, and not once it has
+-- otherwise been bound by the scope (e.g. assigned, as a parameter, or by an
+-- import)
+alreadyDeclared :: Identifier -> Scope -> Either TypeError ()
+alreadyDeclared v scope =
+  case Map.lookup v (boundHere scope) of
+    Just Imported -> Left $ ImportedNameRedeclared v
+    Just _        -> Left $ VariableAlreadyDeclared v
+    Nothing       -> Right ()
+
+-- | Explain the use of a variable that is not found in the context of
+-- assigned variables but is in scope, as the use of an unassigned variable
+inScope :: Scope -> Either TypeError a -> Either TypeError a
+inScope scope = first explain
+  where
+    explain err@(VariableNotFound x) =
+      case lookup x (vars scope) of
+        Just (_, a) | a /= Assigned -> UnassignedVariable x (a == PossiblyUnassigned)
+        _                           -> err
+    explain (Located p err)                    = Located p (explain err)
+    explain (ChainedError err1 err2)           = ChainedError (explain err1) (explain err2)
+    explain (ExplicitSignatureCheckFailure t err) = ExplicitSignatureCheckFailure t (explain err)
+    explain (BinaryOperatorTypeError op err)   = BinaryOperatorTypeError op (explain err)
+    explain (UnaryOperatorTypeError op err)    = UnaryOperatorTypeError op (explain err)
+    explain err = err
+
+-- | Merge the outcomes of the branches of a conditional, given the scope
+-- before it. Branches that definitely return do not contribute (they are the
+-- unit of merging); if all of them return, so does the conditional.
+mergeOutcomes :: Scope -> [Outcome] -> Either TypeError Outcome
+mergeOutcomes scope0 outcomes =
+  case [ scope | Falls scope <- outcomes ] of
+    []     -> return (Returns scope0)
+    scopes -> Falls <$> mergeScopes scope0 scopes
+
+-- | Merge the scopes after the branches of a conditional that fall through,
+-- given the scope before the conditional (PurePy's merge of contexts). A
+-- variable is definitely assigned after the conditional if it is so after
+-- every branch, and definitely unassigned if it is so after every branch;
+-- otherwise (including when some branch does not bind it at all) it is
+-- possibly unassigned. The branches must agree on the type of a variable.
+mergeScopes :: Scope -> [Scope] -> Either TypeError Scope
+mergeScopes scope0 scopes = do
+  merged <- mapM mergeVar changed
+  return scope0
+    { vars = merged ++ filter ((`notElem` changed) . fst) (vars scope0) }
+  where
+    -- the variables whose entry is changed by some branch
+    changed = firstNames [ x | s <- scopes, (x, _) <- vars s
+                             , any (\s' -> lookup x (vars s') /= lookup x (vars scope0)) scopes ]
+    firstNames = map fst . firstOccurrences . map (\x -> (x, ()))
+
+    mergeVar x = do
+      -- the entry for x after each branch, if it binds x
+      let entries = map (lookup x . vars) scopes
+      ty <- case [ t | Just (t, _) <- entries ] of
+        []       -> Left $ VariableNotFound x -- impossible: x is changed
+        (t:rest) -> mapM_ (agree x t) rest >> return t
+      let assignment
+            | all (== Just Assigned) (map (fmap snd) entries)             = Assigned
+            | all (== Just DefinitelyUnassigned) (map (fmap snd) entries) = DefinitelyUnassigned
+            | otherwise                                                    = PossiblyUnassigned
+      return (x, (ty, assignment))
+
+    agree x t1 t2 =
+      case typeEquality t1 (IsSpec t2) of
+        Right () -> Right ()
+        Left _   -> Left $ BranchTypeMismatch x t1 t2
+
 
 {-
 
@@ -684,6 +875,25 @@ synth_ gamma (BinOp op e1 e2) | op `elem` [BinOpPlus, BinOpMinus, BinOpTimes, Bi
 -}
 
 -- checkSynth
+{-
+  G |- e2 => Bool   G |- e1 => A   G |- e3 => A
+  ----------------------------------------------- cond-syn
+  G |- e1 if e2 else e3 => A
+
+  (PurePy joins the branches' types; without unions, cosi requires them to
+  be equal)
+-}
+synth_ gamma (Cond e1 e2_guard e3) = do
+  guardTy <- synth gamma e2_guard
+  case isGradableBooleanType guardTy of
+    Just _  -> return ()
+    Nothing -> Left $ ExpectingBooleanType guardTy
+  ty1 <- synth gamma e1
+  ty3 <- synth gamma e3
+  case typeEquality ty1 (IsSpec ty3) of
+    Right () -> return ty1
+    Left err -> Left $ ChainedError err (ConditionalBranchMismatch ty1 ty3)
+
 synth_ gamma (Sig e ty) =
   case checkKind ty type0 of
     Left err -> Left err
@@ -924,6 +1134,27 @@ errorToString (TermLevelTypeAbstraction alpha) =
 errorToString TypeApplicationExpectsType =
   "Type application expects a type"
 
+errorToString (UnassignedVariable x possibly) =
+  "Variable `" <> x <> "` is "
+    <> (if possibly then "possibly unassigned here (it is not assigned on every path to here)"
+                    else "definitely unassigned here (it is declared, but not yet assigned)")
+
+errorToString (ImportedNameRedeclared x) =
+  "Variable `" <> x <> "` is already bound by an import, so cannot be declared"
+
+errorToString (VariableAlreadyDeclared x) =
+  "Variable `" <> x <> "` is already declared (or otherwise bound) in this scope"
+
+errorToString (BranchTypeMismatch x t1 t2) =
+  "Branches of a conditional disagree on the type of `" <> x <> "`: "
+    <> pprint (normalise t1) <> " vs " <> pprint (normalise t2)
+
+errorToString (ConditionalBranchMismatch t1 t2) =
+  "Branches of a conditional expression have different types: "
+    <> pprint (normalise t1) <> " vs " <> pprint (normalise t2)
+
+errorToString UnreachableStatement =
+  "Unreachable statement: every path before it returns"
 errorToString (NotAType e) =
   "Expected a type in type application but got '" <> pprint e <> "'"
 
@@ -944,7 +1175,7 @@ errorToString (WellFormednessError err) =
       "function parameter `" <> parameter <> "` is annotated in both the header and body"
     NestedClassDeclaration constructors ->
       "class declaration (of " <> intercalate ", " (map (\c -> "`" <> c <> "`") constructors)
-        <> ") is inside a function; class declarations are static (compile-time) "
+        <> ") is inside a function or conditional; class declarations are static (compile-time) "
         <> "and must appear at the top level"
 
 errorToString (ClosedKindExtension kind) =

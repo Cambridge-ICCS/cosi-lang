@@ -1,0 +1,24 @@
+"""
+PurePy conformance: conditionals/elif_chain and elif_chain_assign
+(rules eval-if, if-else). Every branch returns (or assigns), so the
+function's body definitely returns.
+"""
+def classify(is_zero: bool, one: bool) -> str:
+    if is_zero:
+        return "zero"
+    elif one:
+        return "one"
+    else:
+        return "many"
+
+def classify2(is_zero: bool, one: bool) -> str:
+    s: str
+    if is_zero:
+        s = "zero"
+    elif one:
+        s = "one"
+    else:
+        s = "many"
+    return s
+
+it = (classify(False, True), classify2(False, False))

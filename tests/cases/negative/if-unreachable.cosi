@@ -1,0 +1,13 @@
+"""
+Both branches return, so the statement after the conditional is
+unreachable (PurePy's typing excludes unreachable statements).
+"""
+def f(b: bool) -> float:
+    if b:
+        return 1.0
+    else:
+        return 2.0
+    y: float = 3.0
+    return y
+
+it = f(True)

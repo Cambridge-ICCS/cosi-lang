@@ -1,0 +1,2 @@
+tests/cases/negative/if-branch-declared-unit-mismatch.cosi:9:18: Expecting descriptor `m` but got `s`
+Trying to check at Float[{UoM}][Unit[m]] but got type Float[{UoM}][Unit[s]]

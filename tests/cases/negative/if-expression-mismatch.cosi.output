@@ -1,0 +1,2 @@
+tests/cases/negative/if-expression-mismatch.cosi:8:8: Expecting descriptor `s` but got `m`
+Branches of a conditional expression have different types: Float[{UoM}][Unit[m]] vs Float[{UoM}][Unit[s]]
