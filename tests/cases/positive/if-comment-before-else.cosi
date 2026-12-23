@@ -1,0 +1,29 @@
+"""
+Comments and blank lines between the blocks of a conditional, in a function
+body and at the top level.
+"""
+def f(b: bool) -> int:
+    x: int
+    if b:
+        x = 1
+    # otherwise
+
+    else:
+        x = 2
+    # the last case
+
+    return x
+
+c: bool = False
+y: int
+if c:
+    y = 1
+    # a comment indented in the block
+elif not c:
+    y = 2
+
+# otherwise
+else:
+    y = 3
+
+it = (f(False), y)

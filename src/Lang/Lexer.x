@@ -190,9 +190,10 @@ layout tokens = go [] tokens [] 0
                            -- conditional expression ending the line before
                            || (parenDepth == 0 && maybe False startsIfStatement next))
                            -- `else`/`elif` continue the `if` statement whose
-                           -- block has just closed, so are not separated
-                           -- from it
-                           && not (not (null popped) && maybe False continuesIf next)
+                           -- block has closed, so are never separated from
+                           -- it (even by blank or comment-only lines, whose
+                           -- newlines come after the block has closed)
+                           && not (maybe False continuesIf next)
                         then [t]
                         else []
               (emitted, stack')
