@@ -1,0 +1,15 @@
+"""
+A name declared in one branch of a conditional cannot be declared in a later
+branch, even when the earlier branch returns.
+"""
+def f(a: bool, b: bool) -> int:
+    if a:
+        y: int = 1
+        return y
+    elif b:
+        y: int = 2
+    else:
+        y = 3
+    return y
+
+it = f(True, False)

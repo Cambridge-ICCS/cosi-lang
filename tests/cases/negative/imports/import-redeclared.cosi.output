@@ -1,0 +1,1 @@
+tests/cases/negative/imports/import-redeclared.cosi:5:28: Variable `speed` is already bound by an import, so cannot be declared

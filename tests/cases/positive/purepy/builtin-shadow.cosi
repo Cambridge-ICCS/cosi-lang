@@ -1,0 +1,6 @@
+"""
+PurePy conformance: builtin_shadow (rule var). A built-in is not bound by the
+module, so a declaration can shadow it.
+"""
+len: int = 3
+it = len

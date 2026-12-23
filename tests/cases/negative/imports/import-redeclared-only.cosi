@@ -1,0 +1,6 @@
+# As for a star import, a name imported explicitly cannot be redeclared
+from _neg_lib import speed
+
+speed : Float[Unit[m/s]]
+speed = 1.0
+it = speed

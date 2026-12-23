@@ -1,0 +1,9 @@
+# A function body is a scope of its own, so it can declare a name that the
+# module imports
+from _import_lib import *
+
+def f() -> Float[Unit[m/s]]:
+    speed_of_light : Float[Unit[m/s]] = 1.0
+    return speed_of_light
+
+it = (f(), speed_of_light)
