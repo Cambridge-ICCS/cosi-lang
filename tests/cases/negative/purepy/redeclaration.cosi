@@ -1,0 +1,7 @@
+"""
+PurePy conformance: typing-rejects/redeclaration. A variable that has been
+declared and assigned cannot be declared again.
+"""
+x: int = 1
+x: int = 2
+it = x
