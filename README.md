@@ -1,5 +1,7 @@
 # cosi - A programming language for COde with Scientific Intent
 
+[![PurePy](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCambridge-ICCS%2Fcosi-lang%2Fmain%2Ftests%2Fconformance%2Fcompliance.json)](tests/conformance/expected-failures.txt)
+
 <table style="border-width:0;"><tr><td valign="top" width="250">
   <img src="cosi-logo.png" alt="cosi logo" width="250"/>
   <span style="font-size:7pt">Logo by Penelope Orchard, edited with GPT-6 Luna, <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</a></span>

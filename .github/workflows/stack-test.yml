@@ -25,3 +25,9 @@ jobs:
 
       - name: Run tests
         run: stack test --no-terminal
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Run PurePy conformance suite
+        run: uv run tests/conformance/check-conformance.py "$(stack path --local-install-root)/bin/cosi"

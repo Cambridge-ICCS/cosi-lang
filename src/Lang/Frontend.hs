@@ -27,6 +27,7 @@ import Control.Monad.Trans.State.Strict (StateT, evalStateT, gets, modify)
 import qualified Data.Map as Map
 import Data.List (isPrefixOf, nubBy, intercalate)
 import Data.Function (on)
+import Data.Bifunctor (first)
 
 banner :: String
 banner = "cosi v0.4.1 - Code with Scientific Intent"
@@ -97,15 +98,15 @@ type RunResult = Either String LoadedModule
 -- printing a (coloured) summary of the outcome to stdout. If @report@ is set,
 -- also announce which file is being checked.
 run :: Bool -> String -> IO RunResult
-run = runWith putStrLn
+run report fname = first snd <$> runWith putStrLn report fname
 
 -- | As 'run', but print nothing: errors are only returned. Used by the test
 -- suite, where the golden-file comparison reports the outcome instead.
 runQuiet :: String -> IO RunResult
-runQuiet = runWith (\_ -> return ()) False
+runQuiet fname = first snd <$> runWith (\_ -> return ()) False fname
 
--- | 'run' parameterised by how to emit its messages.
-runWith :: (String -> IO ()) -> Bool -> String -> IO RunResult
+-- | 'run' parameterised by how to emit messages
+runWith :: (String -> IO ()) -> Bool -> String -> IO (Either (Maybe LoadErrorKind, String) LoadedModule)
 runWith say report fname0 = do
   fname <- resolveSourceFile fname0
   currentDir <- getCurrentDirectory
@@ -118,7 +119,7 @@ runWith say report fname0 = do
                 = " (also tried `" <> (fname <.> sourceExtension) <> "`)"
             | otherwise = ""
       say $ "File `" <> fname <> "` (Full path:" <> path <> ") cannot be found" <> alsoTried <> "."
-      return $ Left "File not found"
+      return $ Left (Nothing, "File not found")
     else do
       when report $ say $ "Checking " <> fname <> " (Full path:" <> path <> ") ..."
       result <- runExceptT (evalStateT (loadModule [] fname) Map.empty)
@@ -130,12 +131,20 @@ runWith say report fname0 = do
             LoadNotWellFormed -> failure "Not well-formed."
             LoadNotWellTyped  -> failure "Not well-typed."
             LoadImportError   -> failure "Import error."
-          return $ Left msg
+          return $ Left (Just kind, msg)
         Right m -> do
           say $ ansi_bold <> ansi_green
             <> "Well-typed " <> ansi_reset
             <> ansi_bold <> "as " <> ansi_reset <> pprint (moduleType m)
           return $ Right m
+
+-- | Parse and typecheck file without evaluating; exit status as for PurePy type checker
+check :: String -> IO ExitCode
+check fname = either (status . fst) (const ExitSuccess) <$> runWith putStrLn False fname
+  where
+    status Nothing               = ExitFailure 2
+    status (Just LoadParseError) = ExitFailure 1
+    status (Just _)              = ExitFailure 3
 
 -- * Modules
 
