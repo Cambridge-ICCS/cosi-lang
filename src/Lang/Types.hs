@@ -54,14 +54,20 @@ buildTypes inScope defs = do
 -- Statements are checked following PurePy's statement judgement: each
 -- statement has a static outcome ('Outcome'), either falling through to the
 -- next statement with an updated scope, or definitely returning. The scope
--- tracks which variables are definitely assigned (the context), and which
--- have been declared (`x : T`) but are definitely or possibly unassigned.
+-- tracks, for each variable, whether it is definitely assigned, or has been
+-- declared (`x : T`) but is definitely or possibly unassigned.
 typeCheckProgram :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram imported = typeCheckProgram' (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
+typeCheckProgram imported = typeCheckProgram' imported (imported ++ builtInFunctions) -- puts builtInFunctions in scope for type checking
 
-typeCheckProgram' :: HasTypeConstructors => Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
-typeCheckProgram' gamma program = do
-  (outcome, returnTy) <- checkBlock Nothing (Scope gamma []) program
+-- | Type check a program given the names it imports, in a context of those
+-- and the built-ins. As in PurePy, the imported names are bound by the
+-- module's scope, so cannot be redeclared, whereas a built-in is not bound by
+-- the module, so a declaration may shadow it.
+typeCheckProgram' :: HasTypeConstructors => Context -> Context -> Program 'Desugared -> Either TypeError (Context, Type 0)
+typeCheckProgram' imported gamma program = do
+  let scope0 = Scope { vars      = [ (x, (ty, Assigned)) | (x, ty) <- firstOccurrences gamma ]
+                     , boundHere = Map.fromList [ (x, Imported) | (x, _) <- imported ] }
+  (outcome, returnTy) <- checkBlock Nothing scope0 program
   case (outcome, returnTy) of
     -- A top-level `return` gives the program's type
     (Returns scope, Just ty) -> return (assignedContext scope, ty)
