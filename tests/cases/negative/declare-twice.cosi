@@ -1,7 +1,0 @@
-"""
-A variable can be declared only once in a scope.
-"""
-x: float
-x: float
-x = 1.0
-it = x

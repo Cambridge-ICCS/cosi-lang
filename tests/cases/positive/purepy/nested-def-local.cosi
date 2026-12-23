@@ -1,0 +1,13 @@
+"""
+PurePy conformance: scopes/nested_def_local (rule def-body). A function body
+is a scope of its own, so a name it declares can also be declared by the
+enclosing scope (and vice versa).
+"""
+def f() -> int:
+    def g() -> int:
+        z: int = 1
+        return z
+    return g()
+
+z: int = 5
+it = (f(), z)

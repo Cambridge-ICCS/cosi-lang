@@ -14,6 +14,7 @@ data TypeError
     -- (True) unassigned
   | UnassignedVariable Identifier Bool
   | VariableAlreadyDeclared Identifier
+  | ImportedNameRedeclared Identifier
 
   -- Statement errors
     -- Branches of a conditional assign a variable at different types
