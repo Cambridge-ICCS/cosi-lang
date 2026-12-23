@@ -1,1 +1,0 @@
-tests/cases/negative/redeclare.cosi:2:11: Variable `x` is already declared (or otherwise bound) in this scope
